@@ -1,0 +1,44 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npm run build",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/article-preview.js": { "includeFiles": "dist/index.html" }
+  },
+  "routes": [
+    {
+      "src": "^/api/news/(articles/[^/]+/view|ads/[0-9]+/(?:impression|click))/?$",
+      "methods": ["POST"],
+      "has": [{ "type": "header", "key": "sec-fetch-site", "value": "cross-site|same-site" }],
+      "status": 403,
+      "dest": "/api-errors/forbidden.json"
+    },
+    {
+      "src": "^/api/news/(categories|articles|ads|(?:categories|articles)/[^/]+)/?$",
+      "methods": ["GET"],
+      "dest": "https://newspaper.167.86.79.144.sslip.io/api/news/$1/",
+      "transforms": [
+        { "type": "request.headers", "op": "set", "target": { "key": "X-Tenant-Slug" }, "args": "thepresstime" },
+        { "type": "request.headers", "op": "delete", "target": { "key": "Authorization" } },
+        { "type": "request.headers", "op": "delete", "target": { "key": "Cookie" } },
+        { "type": "response.headers", "op": "set", "target": { "key": "Cache-Control" }, "args": "no-store" }
+      ]
+    },
+    {
+      "src": "^/api/news/(articles/[^/]+/view|ads/[0-9]+/(?:impression|click))/?$",
+      "methods": ["POST"],
+      "dest": "https://newspaper.167.86.79.144.sslip.io/api/news/$1/",
+      "transforms": [
+        { "type": "request.headers", "op": "set", "target": { "key": "X-Tenant-Slug" }, "args": "thepresstime" },
+        { "type": "request.headers", "op": "delete", "target": { "key": "Authorization" } },
+        { "type": "request.headers", "op": "delete", "target": { "key": "Cookie" } },
+        { "type": "request.headers", "op": "delete", "target": { "key": "Origin" } }
+      ]
+    },
+    { "src": "^/api/news(?:/.*)?$", "status": 404, "dest": "/api-errors/not-found.json" },
+    { "src": "^/(?:news|article)/([^/]+)/?$", "methods": ["GET", "HEAD"], "dest": "/api/article-preview?articleSlug=$1" },
+    { "handle": "filesystem" },
+    { "src": "^/.*$", "methods": ["GET", "HEAD"], "dest": "/index.html" }
+  ]
+}
