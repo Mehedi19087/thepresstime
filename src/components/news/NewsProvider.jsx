@@ -45,12 +45,12 @@ const categoriesRequest = cacheNewsRequest(getCategories, {
   ttlMs: 60_000,
 });
 const homepageArticlesRequest = cacheNewsRequest(getHomepageArticles, {
-  storageKey: "tpt_cache_v1_articles",
+  storageKey: "tpt_cache_v2_articles",
   ttlMs: 30_000,
   serialize: compactArticles,
 });
 const fullArticlesRequest = cacheNewsRequest(getArticles, {
-  storageKey: "tpt_cache_v1_articles",
+  storageKey: "tpt_cache_v2_articles",
   ttlMs: 45_000,
   serialize: compactArticles,
 });
