@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import PageMetadata from "@/components/common/PageMetadata";
 import Link from "@/components/common/Link";
 import Header from "@/components/common/Header";
@@ -8,121 +8,159 @@ import NewsState from "@/components/news/NewsState";
 import { useNews } from "@/components/news/NewsProvider";
 import { publicationDate } from "@/lib/news-format";
 import {
+  buildEditionPages,
+  formatCompactBanglaDate,
+  formatFullBanglaDate,
+  getEditionDays,
+  storyExcerpt,
+  toBnDigits,
+} from "@/lib/epaper";
+import {
+  BookOpen,
   Calendar,
   ChevronLeft,
   ChevronRight,
+  ClipboardList,
   ExternalLink,
-  Layers,
+  LayoutGrid,
+  MonitorSmartphone,
   Newspaper,
   Printer,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 
-const BN_DIGITS = ["০", "১", "২", "৩", "৪", "৫", "৬", "৭", "৮", "৯"];
-const toBn = (n) => String(n).replace(/\d/g, (d) => BN_DIGITS[Number(d)]);
+const BROADSHEET_WIDTH = 1040;
 
-function formatEditionDate(isoDay) {
-  if (!isoDay || isoDay === "latest") return "সর্বশেষ সংস্করণ";
-  const parsed = new Date(`${isoDay}T06:00:00Z`);
-  if (!Number.isFinite(parsed.getTime())) return isoDay;
-  return new Intl.DateTimeFormat("bn-BD", {
-    timeZone: "Asia/Dhaka",
-    dateStyle: "full",
-  }).format(parsed);
-}
-
-function storyExcerpt(story, maxChars = 220) {
-  const text =
-    story?.subtitle ||
-    (Array.isArray(story?.content) ? story.content.join(" ") : "") ||
-    "";
-  if (text.length <= maxChars) return text;
-  return `${text.slice(0, maxChars).trim()}…`;
-}
-
-function buildEditionPages(stories) {
-  if (!stories.length) return [];
-  const pages = [];
-
-  // Page 1: Front Page (up to 9 stories: 1 Lead + 4 Right Rail + 4 Lower Fold)
-  const frontCount = Math.min(stories.length, 9);
-  pages.push({
-    number: 1,
-    title: "প্রথম পাতা",
-    subtitle: "প্রধান ও শীর্ষ সংবাদ",
-    kind: "front",
-    stories: stories.slice(0, frontCount),
-  });
-
-  // Inside Pages: 6 stories per broadsheet page
-  let cursor = frontCount;
-  let pageNum = 2;
-  while (cursor < stories.length) {
-    const chunk = stories.slice(cursor, cursor + 6);
-    const uniqueCats = [...new Set(chunk.map((s) => s.categoryLabel).filter(Boolean))];
-    pages.push({
-      number: pageNum,
-      title: `পৃষ্ঠা ${toBn(pageNum)}`,
-      subtitle: uniqueCats.slice(0, 3).join(" • ") || "জাতীয় ও আন্তর্জাতিক",
-      kind: "inside",
-      stories: chunk,
-    });
-    cursor += 6;
-    pageNum += 1;
+function StoryContainer({ preview, href, className, children }) {
+  if (preview) {
+    return <div className={className}>{children}</div>;
   }
-
-  return pages;
+  return (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  );
 }
 
-function FrontPageSheet({ page, editionLabel, bengaliDateLabel, totalPages }) {
+function FrontPageSheet({
+  page,
+  editionLabel,
+  bengaliDateLabel,
+  totalPages,
+  preview = false,
+}) {
   const lead = page.stories.find((s) => s.image) || page.stories[0];
   const rest = page.stories.filter((s) => s.id !== lead?.id);
   const railStories = rest.slice(0, 4);
   const foldStories = rest.slice(4, 8);
+  const earLeft = railStories[0] || foldStories[0] || lead;
+  const earRight = railStories[1] || foldStories[1] || rest[0];
   const leadParagraphs =
     Array.isArray(lead?.content) && lead.content.length > 0
-      ? lead.content.slice(0, 2)
+      ? lead.content.slice(0, 3)
       : lead?.subtitle
       ? [lead.subtitle]
       : [];
+  const leadSummaryPoints = lead?.aiSummary
+    ? lead.aiSummary
+        .split(/(?<=[।!?])\s+|\n+/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .slice(0, 3)
+    : [];
 
   return (
     <article className="tpt-epaper-sheet">
-      {/* Classic Broadsheet Masthead */}
+      {/* Classic Broadsheet Masthead with Left/Right Ear Boxes */}
       <header className="tpt-epaper-masthead">
-        <div className="tpt-epaper-meta-row">
-          <span>ঢাকা, বাংলাদেশ • ডিজিটাল প্রিন্ট সংস্করণ</span>
-          <span>সময়ের সংবাদ • Independent News</span>
-          <span>
-            {editionLabel}
-            {bengaliDateLabel ? ` • ${bengaliDateLabel}` : ""}
-          </span>
-        </div>
+        <div className="tpt-epaper-masthead-grid">
+          <div className="tpt-epaper-ear-box">
+            {earLeft && (
+              <StoryContainer
+                preview={preview}
+                href={`/news/${earLeft.id}`}
+                className="tpt-epaper-ear-link"
+              >
+                {earLeft.image && (
+                  <NewsImage
+                    src={earLeft.image}
+                    maxWidth={preview ? 160 : 220}
+                    alt={preview ? "" : earLeft.title}
+                    loading="lazy"
+                  />
+                )}
+                <div>
+                  <span>{earLeft.categoryLabel || "শীর্ষ"}</span>
+                  <strong>{earLeft.title}</strong>
+                </div>
+              </StoryContainer>
+            )}
+          </div>
 
-        <div className="tpt-epaper-brand-row">
-          <img
-            src="/images/the-press-time-logo.png"
-            alt="THE PRESS TIME — দ্য প্রেস টাইম"
-            className="tpt-epaper-logo"
-          />
-          <p className="tpt-epaper-tagline">
-            দ্য প্রেস টাইম • Independent News • In-depth Analysis • Global Perspective
-          </p>
+          <div className="tpt-epaper-brand-row">
+            <img
+              src="/images/the-press-time-logo.png"
+              alt={preview ? "" : "THE PRESS TIME — দ্য প্রেস টাইম"}
+              className="tpt-epaper-logo"
+            />
+            <p className="tpt-epaper-tagline">
+              দ্য প্রেস টাইম • সময়ের সংবাদ • Independent News &amp; Global Perspective
+            </p>
+            <div className="tpt-epaper-date-strip">
+              <span>ঢাকা, বাংলাদেশ</span>
+              <span>•</span>
+              <span>
+                {editionLabel}
+                {bengaliDateLabel ? ` • ${bengaliDateLabel}` : ""}
+              </span>
+              <span>•</span>
+              <span>মূল্য: ডিজিটাল সংস্করণ</span>
+            </div>
+          </div>
+
+          <div className="tpt-epaper-ear-box is-right">
+            {earRight && (
+              <StoryContainer
+                preview={preview}
+                href={`/news/${earRight.id}`}
+                className="tpt-epaper-ear-link"
+              >
+                <div>
+                  <span>{earRight.categoryLabel || "বিশেষ"}</span>
+                  <strong>{earRight.title}</strong>
+                </div>
+                {earRight.image && (
+                  <NewsImage
+                    src={earRight.image}
+                    maxWidth={preview ? 160 : 220}
+                    alt={preview ? "" : earRight.title}
+                    loading="lazy"
+                  />
+                )}
+              </StoryContainer>
+            )}
+          </div>
         </div>
 
         <div className="tpt-epaper-edition-bar">
-          <span>পৃষ্ঠা {toBn(page.number)} / {toBn(totalPages)} — {page.title}</span>
-          <span>ই-পেপার সংস্করণ (স্বয়ংক্রিয়)</span>
+          <span>
+            পৃষ্ঠা {toBnDigits(page.number)} / {toBnDigits(totalPages)} — {page.title}
+          </span>
+          <span>স্বয়ংক্রিয় ব্রডশিট সংস্করণ</span>
           <span>thepresstime.com</span>
         </div>
       </header>
 
-      {/* Upper Broadsheet: 2-Col Main Lead + 1-Col Top Stories Rail */}
+      {/* Upper Broadsheet: Dense 3:2 Lead Column + Top Stories Rail */}
       <div className="tpt-epaper-front-grid">
         {lead && (
           <div className="tpt-epaper-lead">
-            <Link href={`/news/${lead.id}`} className="tpt-epaper-story-link">
+            <StoryContainer
+              preview={preview}
+              href={`/news/${lead.id}`}
+              className="tpt-epaper-story-link"
+            >
               {lead.categoryLabel && (
                 <span className="tpt-epaper-kicker">{lead.categoryLabel}</span>
               )}
@@ -136,27 +174,39 @@ function FrontPageSheet({ page, editionLabel, bengaliDateLabel, totalPages }) {
                 <figure className="tpt-epaper-lead-photo">
                   <NewsImage
                     src={lead.image}
-                    maxWidth={960}
-                    alt={lead.title}
-                    loading="eager"
-                    fetchPriority="high"
+                    maxWidth={preview ? 320 : 960}
+                    alt={preview ? "" : lead.title}
+                    loading={preview ? "lazy" : "eager"}
+                    fetchPriority={preview ? "auto" : "high"}
                   />
                   {lead.caption && <figcaption>{lead.caption}</figcaption>}
                 </figure>
+              )}
+              {leadSummaryPoints.length > 0 && (
+                <div className="tpt-epaper-summary-box">
+                  <strong>এক নজরে প্রধান তথ্য</strong>
+                  <ul>
+                    {leadSummaryPoints.map((pt, i) => (
+                      <li key={i}>{pt}</li>
+                    ))}
+                  </ul>
+                </div>
               )}
               {leadParagraphs.length > 0 && (
                 <div className="tpt-epaper-lead-body">
                   {leadParagraphs.map((p, idx) => (
                     <p key={idx} className={idx === 0 ? "tpt-epaper-dropcap" : ""}>
-                      {p.length > 340 ? `${p.slice(0, 340).trim()}…` : p}
+                      {p.length > 360 ? `${p.slice(0, 360).trim()}…` : p}
                     </p>
                   ))}
                 </div>
               )}
-              <span className="tpt-epaper-readmore">
-                বিস্তারিত পড়ুন <ExternalLink size={12} />
-              </span>
-            </Link>
+              {!preview && (
+                <span className="tpt-epaper-readmore">
+                  বিস্তারিত পড়ুন <ExternalLink size={12} />
+                </span>
+              )}
+            </StoryContainer>
           </div>
         )}
 
@@ -164,19 +214,30 @@ function FrontPageSheet({ page, editionLabel, bengaliDateLabel, totalPages }) {
           <aside className="tpt-epaper-rail" aria-label="শীর্ষ সংবাদ">
             <div className="tpt-epaper-rail-head">শীর্ষ সংবাদ</div>
             <div className="tpt-epaper-rail-list">
-              {railStories.map((story) => (
-                <Link
+              {railStories.map((story, idx) => (
+                <StoryContainer
                   key={story.id}
+                  preview={preview}
                   href={`/news/${story.id}`}
                   className="tpt-epaper-rail-item"
                 >
+                  {idx === 0 && story.image && (
+                    <div className="tpt-epaper-thumb">
+                      <NewsImage
+                        src={story.image}
+                        maxWidth={preview ? 200 : 420}
+                        alt={preview ? "" : story.title}
+                        loading="lazy"
+                      />
+                    </div>
+                  )}
                   {story.categoryLabel && (
                     <span className="tpt-epaper-kicker">{story.categoryLabel}</span>
                   )}
                   <h3>{story.title}</h3>
                   <p>{storyExcerpt(story, 125)}</p>
                   <time>{story.publishedAt}</time>
-                </Link>
+                </StoryContainer>
               ))}
             </div>
           </aside>
@@ -188,14 +249,20 @@ function FrontPageSheet({ page, editionLabel, bengaliDateLabel, totalPages }) {
         <section className="tpt-epaper-fold" aria-label="আরও প্রথম পাতার সংবাদ">
           <div className="tpt-epaper-fold-grid">
             {foldStories.map((story) => (
-              <Link
+              <StoryContainer
                 key={story.id}
+                preview={preview}
                 href={`/news/${story.id}`}
                 className="tpt-epaper-fold-card"
               >
                 {story.image && (
                   <div className="tpt-epaper-thumb">
-                    <NewsImage src={story.image} maxWidth={420} alt={story.title} />
+                    <NewsImage
+                      src={story.image}
+                      maxWidth={preview ? 180 : 420}
+                      alt={preview ? "" : story.title}
+                      loading="lazy"
+                    />
                   </div>
                 )}
                 {story.categoryLabel && (
@@ -204,7 +271,7 @@ function FrontPageSheet({ page, editionLabel, bengaliDateLabel, totalPages }) {
                 <h3>{story.title}</h3>
                 <p>{storyExcerpt(story, 120)}</p>
                 <time>{story.publishedAt}</time>
-              </Link>
+              </StoryContainer>
             ))}
           </div>
         </section>
@@ -212,13 +279,15 @@ function FrontPageSheet({ page, editionLabel, bengaliDateLabel, totalPages }) {
 
       <footer className="tpt-epaper-sheet-footer">
         <span>© ২০২৬ THE PRESS TIME (দ্য প্রেস টাইম)</span>
-        <span>পৃষ্ঠা {toBn(page.number)} — {page.title}</span>
+        <span>
+          পৃষ্ঠা {toBnDigits(page.number)} — {page.title}
+        </span>
       </footer>
     </article>
   );
 }
 
-function InsidePageSheet({ page, editionLabel, totalPages }) {
+function InsidePageSheet({ page, editionLabel, totalPages, preview = false }) {
   const feature = page.stories[0];
   const others = page.stories.slice(1);
 
@@ -226,21 +295,34 @@ function InsidePageSheet({ page, editionLabel, totalPages }) {
     <article className="tpt-epaper-sheet">
       <header className="tpt-epaper-running-head">
         <div className="tpt-epaper-running-left">
-          <span className="tpt-epaper-page-pill">পৃষ্ঠা {toBn(page.number)}</span>
+          <span className="tpt-epaper-page-pill">
+            পৃষ্ঠা {toBnDigits(page.number)}
+          </span>
           <strong>{page.subtitle}</strong>
         </div>
         <div className="tpt-epaper-running-right">
           <span>THE PRESS TIME • {editionLabel}</span>
-          <span>({toBn(page.number)}/{toBn(totalPages)})</span>
+          <span>
+            ({toBnDigits(page.number)}/{toBnDigits(totalPages)})
+          </span>
         </div>
       </header>
 
       {feature && (
         <div className="tpt-epaper-inside-feature">
-          <Link href={`/news/${feature.id}`} className="tpt-epaper-inside-feature-grid">
+          <StoryContainer
+            preview={preview}
+            href={`/news/${feature.id}`}
+            className="tpt-epaper-inside-feature-grid"
+          >
             {feature.image && (
               <div className="tpt-epaper-inside-photo">
-                <NewsImage src={feature.image} maxWidth={680} alt={feature.title} />
+                <NewsImage
+                  src={feature.image}
+                  maxWidth={preview ? 240 : 680}
+                  alt={preview ? "" : feature.title}
+                  loading="lazy"
+                />
               </div>
             )}
             <div>
@@ -254,25 +336,33 @@ function InsidePageSheet({ page, editionLabel, totalPages }) {
                 <time>{feature.publishedAt}</time>
               </div>
               <p>{storyExcerpt(feature, 280)}</p>
-              <span className="tpt-epaper-readmore">
-                সম্পূর্ণ প্রতিবেদন পড়ুন <ExternalLink size={12} />
-              </span>
+              {!preview && (
+                <span className="tpt-epaper-readmore">
+                  সম্পূর্ণ প্রতিবেদন পড়ুন <ExternalLink size={12} />
+                </span>
+              )}
             </div>
-          </Link>
+          </StoryContainer>
         </div>
       )}
 
       {others.length > 0 && (
         <div className="tpt-epaper-inside-grid">
           {others.map((story) => (
-            <Link
+            <StoryContainer
               key={story.id}
+              preview={preview}
               href={`/news/${story.id}`}
               className="tpt-epaper-fold-card"
             >
               {story.image && (
                 <div className="tpt-epaper-thumb">
-                  <NewsImage src={story.image} maxWidth={420} alt={story.title} />
+                  <NewsImage
+                    src={story.image}
+                    maxWidth={preview ? 180 : 420}
+                    alt={preview ? "" : story.title}
+                    loading="lazy"
+                  />
                 </div>
               )}
               {story.categoryLabel && (
@@ -281,41 +371,130 @@ function InsidePageSheet({ page, editionLabel, totalPages }) {
               <h3>{story.title}</h3>
               <p>{storyExcerpt(story, 150)}</p>
               <time>{story.publishedAt}</time>
-            </Link>
+            </StoryContainer>
           ))}
         </div>
       )}
 
       <footer className="tpt-epaper-sheet-footer">
         <span>© ২০২৬ THE PRESS TIME (দ্য প্রেস টাইম)</span>
-        <span>পৃষ্ঠা {toBn(page.number)} — {page.subtitle}</span>
+        <span>
+          পৃষ্ঠা {toBnDigits(page.number)} — {page.subtitle}
+        </span>
       </footer>
     </article>
   );
 }
 
+function ScaledBroadsheet({ children, zoom, readerMode }) {
+  const viewportRef = useRef(null);
+  const sheetRef = useRef(null);
+  const [viewportWidth, setViewportWidth] = useState(BROADSHEET_WIDTH);
+  const [sheetHeight, setSheetHeight] = useState(0);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const sheet = sheetRef.current;
+    if (!viewport || !sheet || typeof ResizeObserver === "undefined") return;
+
+    const measure = () => {
+      setViewportWidth(viewport.clientWidth || BROADSHEET_WIDTH);
+      setSheetHeight(sheet.offsetHeight || 0);
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    observer.observe(sheet);
+    return () => observer.disconnect();
+  }, [readerMode, zoom, children]);
+
+  if (readerMode) {
+    return (
+      <div className="tpt-epaper-reader-wrap" ref={viewportRef}>
+        <div ref={sheetRef}>{children}</div>
+      </div>
+    );
+  }
+
+  const fitScale =
+    viewportWidth > 0 ? Math.min(1, viewportWidth / BROADSHEET_WIDTH) : 1;
+  const effectiveScale = fitScale * (zoom / 100);
+  const needsTransform = Math.abs(effectiveScale - 1) > 0.005;
+  const scaledWidth = Math.floor(BROADSHEET_WIDTH * effectiveScale);
+  const scaledHeight =
+    sheetHeight > 0 ? Math.ceil(sheetHeight * effectiveScale) : undefined;
+
+  return (
+    <div
+      ref={viewportRef}
+      className={`tpt-epaper-scroll-stage ${zoom > 100 ? "is-zoomed" : ""}`}
+    >
+      <div
+        className="tpt-epaper-scale-box"
+        style={
+          needsTransform
+            ? { width: `${scaledWidth}px`, height: scaledHeight ? `${scaledHeight}px` : "auto" }
+            : { width: "100%" }
+        }
+      >
+        <div
+          ref={sheetRef}
+          className="tpt-epaper-scale-inner"
+          style={
+            needsTransform
+              ? {
+                  width: `${BROADSHEET_WIDTH}px`,
+                  transform: `scale(${effectiveScale})`,
+                  transformOrigin: "top left",
+                }
+              : { width: "100%" }
+          }
+        >
+          {children}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function PrintEdition() {
-  const { articles, articlesLoading, error, dateLabel, bengaliDateLabel } = useNews();
+  const {
+    articles,
+    categories,
+    articlesLoading,
+    error,
+    dateLabel,
+    bengaliDateLabel,
+  } = useNews();
+  const [selectedEdition, setSelectedEdition] = useState("full");
+  const [selectedCategory, setSelectedCategory] = useState("all");
   const [selectedDay, setSelectedDay] = useState("latest");
   const [activePage, setActivePage] = useState(1);
   const [viewAll, setViewAll] = useState(false);
   const [zoom, setZoom] = useState(100);
+  const [readerMode, setReaderMode] = useState(false);
+  const viewerTopRef = useRef(null);
 
-  const availableDays = useMemo(() => {
-    const counts = new Map();
-    for (const a of articles) {
-      const day = publicationDate(a.publishedISO);
-      if (day) counts.set(day, (counts.get(day) || 0) + 1);
-    }
-    return [...counts.entries()]
-      .sort((a, b) => b[0].localeCompare(a[0]))
-      .slice(0, 30);
-  }, [articles]);
+  const availableDays = useMemo(() => getEditionDays(articles, 30), [articles]);
 
   const editionStories = useMemo(() => {
-    if (selectedDay === "latest") return articles.slice(0, 21);
-    return articles.filter((a) => publicationDate(a.publishedISO) === selectedDay);
-  }, [articles, selectedDay]);
+    let list =
+      selectedDay === "latest"
+        ? articles.slice(0, 33)
+        : articles.filter(
+            (a) =>
+              (a.publicationDate || publicationDate(a.publishedISO)) === selectedDay
+          );
+
+    if (selectedCategory !== "all") {
+      list = list.filter((a) => a.category === selectedCategory);
+    }
+    if (selectedEdition === "first") {
+      list = list.slice(0, 9);
+    }
+    return list;
+  }, [articles, selectedDay, selectedCategory, selectedEdition]);
 
   const pages = useMemo(() => buildEditionPages(editionStories), [editionStories]);
   const safePageNumber = Math.min(Math.max(1, activePage), Math.max(1, pages.length));
@@ -326,11 +505,14 @@ export default function PrintEdition() {
   const editionLabel =
     selectedDay === "latest"
       ? dateLabel || "সর্বশেষ সংস্করণ"
-      : formatEditionDate(selectedDay);
+      : formatFullBanglaDate(selectedDay);
 
-  function handleDayChange(day) {
-    setSelectedDay(day);
-    setActivePage(1);
+  function selectPage(pageNum, scrollToViewer = false) {
+    setViewAll(false);
+    setActivePage(Math.min(Math.max(1, pageNum), Math.max(1, pages.length)));
+    if (scrollToViewer && viewerTopRef.current) {
+      viewerTopRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   }
 
   return (
@@ -341,51 +523,88 @@ export default function PrintEdition() {
       />
       <Header />
       <main className="site-width tpt-epaper-workspace">
-        {/* Interactive E-Paper Toolbar (Hidden on Print) */}
-        <div className="tpt-epaper-toolbar tpt-print-hide">
-          <div className="tpt-epaper-toolbar-left">
-            <div className="tpt-epaper-title-badge">
-              <Newspaper size={18} className="text-[#C92332] shrink-0" />
-              <div>
-                <h1>ই-পেপার (E-Paper)</h1>
-                <span>প্রকাশিত সংবাদ থেকে স্বয়ংক্রিয় দৈনিক ব্রডশিট সংস্করণ</span>
-              </div>
-            </div>
-          </div>
-
-          <div className="tpt-epaper-toolbar-controls">
-            <label className="tpt-epaper-select-wrap" aria-label="সংখ্যা নির্বাচন">
-              <Calendar size={15} className="text-[#142C49] shrink-0" />
+        {/* Row 1: Compact Demo-Matched Control Bar */}
+        <div className="tpt-epaper-bar tpt-print-hide" ref={viewerTopRef}>
+          <div className="tpt-epaper-selects">
+            <label className="tpt-epaper-pill-select" aria-label="সংস্করণ নির্বাচন">
+              <ClipboardList size={15} className="text-[#142C49] shrink-0" />
               <select
-                value={selectedDay}
-                onChange={(e) => handleDayChange(e.target.value)}
+                value={selectedEdition}
+                onChange={(e) => {
+                  setSelectedEdition(e.target.value);
+                  setActivePage(1);
+                }}
               >
-                <option value="latest">
-                  সর্বশেষ সংখ্যা ({toBn(Math.min(articles.length, 21))}টি সংবাদ)
-                </option>
-                {availableDays.map(([day, count]) => (
-                  <option key={day} value={day}>
-                    {formatEditionDate(day)} ({toBn(count)}টি)
+                <option value="full">মূল সংস্করণ (সব পাতা)</option>
+                <option value="first">১ম সংস্করণ (প্রথম পাতা)</option>
+              </select>
+            </label>
+
+            <label className="tpt-epaper-pill-select" aria-label="বিভাগ নির্বাচন">
+              <BookOpen size={15} className="text-[#142C49] shrink-0" />
+              <select
+                value={selectedCategory}
+                onChange={(e) => {
+                  setSelectedCategory(e.target.value);
+                  setActivePage(1);
+                }}
+              >
+                <option value="all">সকল বিভাগ</option>
+                {categories.map((cat) => (
+                  <option key={cat.slug} value={cat.slug}>
+                    {cat.name}
                   </option>
                 ))}
               </select>
             </label>
 
+            <label className="tpt-epaper-pill-select" aria-label="তারিখ নির্বাচন">
+              <Calendar size={15} className="text-[#142C49] shrink-0" />
+              <select
+                value={selectedDay}
+                onChange={(e) => {
+                  setSelectedDay(e.target.value);
+                  setActivePage(1);
+                }}
+              >
+                <option value="latest">
+                  সর্বশেষ ({toBnDigits(Math.min(articles.length, 33))})
+                </option>
+                {availableDays.map(([day, count]) => (
+                  <option key={day} value={day}>
+                    {formatCompactBanglaDate(day)} ({toBnDigits(count)})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className="tpt-epaper-actions">
+            <button
+              type="button"
+              onClick={() => setViewAll((v) => !v)}
+              className={`tpt-epaper-grid-toggle ${viewAll ? "is-active" : ""}`}
+              title={viewAll ? "এক পাতা দেখুন" : "সব পাতা একসাথে দেখুন"}
+              aria-label={viewAll ? "এক পাতা দেখুন" : "সব পাতা একসাথে দেখুন"}
+            >
+              <LayoutGrid size={17} />
+            </button>
+
             <div className="tpt-epaper-zoom" role="group" aria-label="জুম নিয়ন্ত্রণ">
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.max(85, z - 10))}
-                disabled={zoom <= 85}
+                onClick={() => setZoom((z) => Math.max(85, z - 15))}
+                disabled={readerMode || zoom <= 85}
                 title="ছোট করুন"
                 aria-label="ছোট করুন"
               >
                 <ZoomOut size={15} />
               </button>
-              <span>{toBn(zoom)}%</span>
+              <span>{toBnDigits(zoom)}%</span>
               <button
                 type="button"
-                onClick={() => setZoom((z) => Math.min(115, z + 10))}
-                disabled={zoom >= 115}
+                onClick={() => setZoom((z) => Math.min(175, z + 15))}
+                disabled={readerMode || zoom >= 175}
                 title="বড় করুন"
                 aria-label="বড় করুন"
               >
@@ -395,12 +614,14 @@ export default function PrintEdition() {
 
             <button
               type="button"
-              onClick={() => setViewAll((v) => !v)}
-              className={`tpt-epaper-btn ${viewAll ? "is-active" : ""}`}
-              title="সব পাতা একসাথে দেখুন"
+              onClick={() => setReaderMode((r) => !r)}
+              className={`tpt-epaper-btn ${readerMode ? "is-active" : ""}`}
+              title={readerMode ? "ব্রডশিট ভিউ" : "সহজ পাঠ মোড"}
             >
-              <Layers size={15} />
-              <span>{viewAll ? "এক পাতা" : "সব পাতা"}</span>
+              <MonitorSmartphone size={15} />
+              <span className="hidden sm:inline">
+                {readerMode ? "ব্রডশিট" : "রিডার ভিউ"}
+              </span>
             </button>
 
             <button
@@ -409,58 +630,58 @@ export default function PrintEdition() {
               className="tpt-epaper-btn is-primary"
             >
               <Printer size={15} />
-              <span>প্রিন্ট / PDF</span>
+              <span className="hidden sm:inline">প্রিন্ট / PDF</span>
             </button>
           </div>
         </div>
 
-        {/* Page Tabs Bar */}
-        {pages.length > 1 && (
-          <nav className="tpt-epaper-tabs tpt-print-hide" aria-label="ই-পেপার পৃষ্ঠা">
+        {/* Row 2: Compact Numbered Page Strip (< ১ ২ ৩ ... >) */}
+        {pages.length > 0 && (
+          <nav className="tpt-epaper-numstrip tpt-print-hide" aria-label="পৃষ্ঠা নম্বর">
             <button
               type="button"
-              className="tpt-epaper-nav-arrow"
+              className="tpt-epaper-num-btn"
               disabled={viewAll || safePageNumber <= 1}
-              onClick={() => {
-                setViewAll(false);
-                setActivePage((p) => Math.max(1, p - 1));
-              }}
+              onClick={() => selectPage(safePageNumber - 1)}
               aria-label="আগের পাতা"
             >
               <ChevronLeft size={16} />
             </button>
 
-            <div className="tpt-epaper-tab-list">
+            <div className="tpt-epaper-num-list">
               {pages.map((p) => (
                 <button
                   key={p.number}
                   type="button"
-                  onClick={() => {
-                    setViewAll(false);
-                    setActivePage(p.number);
-                  }}
-                  className={`tpt-epaper-tab ${
+                  title={`${p.title} — ${p.subtitle}`}
+                  onClick={() => selectPage(p.number)}
+                  className={`tpt-epaper-num-btn ${
                     !viewAll && safePageNumber === p.number ? "is-active" : ""
                   }`}
                 >
-                  <strong>{p.title}</strong>
-                  <span>{p.subtitle}</span>
+                  {toBnDigits(p.number)}
                 </button>
               ))}
             </div>
 
             <button
               type="button"
-              className="tpt-epaper-nav-arrow"
+              className="tpt-epaper-num-btn"
               disabled={viewAll || safePageNumber >= pages.length}
-              onClick={() => {
-                setViewAll(false);
-                setActivePage((p) => Math.min(pages.length, p + 1));
-              }}
+              onClick={() => selectPage(safePageNumber + 1)}
               aria-label="পরের পাতা"
             >
               <ChevronRight size={16} />
             </button>
+
+            <span className="tpt-epaper-page-meta">
+              <Newspaper size={14} className="text-[#C92332]" />
+              <span>
+                {viewAll
+                  ? `সব পাতা (${toBnDigits(pages.length)})`
+                  : `${pages[safePageNumber - 1]?.title || ""} • ${toBnDigits(safePageNumber)}/${toBnDigits(pages.length)}`}
+              </span>
+            </span>
           </nav>
         )}
 
@@ -474,31 +695,119 @@ export default function PrintEdition() {
           />
         )}
 
-        {/* Broadsheet Newspaper Pages */}
+        {/* Framed Broadsheet Stage with Floating Red Side Flip Arrows */}
         {pages.length > 0 && (
-          <div
-            className="tpt-epaper-stage"
-            style={{ "--epaper-scale": `${zoom / 100}` }}
-          >
-            {visiblePages.map((page) =>
-              page.kind === "front" ? (
-                <FrontPageSheet
-                  key={page.number}
-                  page={page}
-                  editionLabel={editionLabel}
-                  bengaliDateLabel={selectedDay === "latest" ? bengaliDateLabel : ""}
-                  totalPages={pages.length}
-                />
-              ) : (
-                <InsidePageSheet
-                  key={page.number}
-                  page={page}
-                  editionLabel={editionLabel}
-                  totalPages={pages.length}
-                />
-              )
+          <div className="tpt-epaper-viewer">
+            {!viewAll && pages.length > 1 && safePageNumber > 1 && (
+              <button
+                type="button"
+                className="tpt-epaper-edge-arrow is-left tpt-print-hide"
+                onClick={() => selectPage(safePageNumber - 1, true)}
+                aria-label="আগের পাতা"
+                title="আগের পাতা"
+              >
+                <ChevronLeft size={22} />
+              </button>
             )}
+
+            {!viewAll && pages.length > 1 && safePageNumber < pages.length && (
+              <button
+                type="button"
+                className="tpt-epaper-edge-arrow is-right tpt-print-hide"
+                onClick={() => selectPage(safePageNumber + 1, true)}
+                aria-label="পরের পাতা"
+                title="পরের পাতা"
+              >
+                <ChevronRight size={22} />
+              </button>
+            )}
+
+            <div className="tpt-epaper-stage">
+              {visiblePages.map((page) => (
+                <ScaledBroadsheet
+                  key={page.number}
+                  zoom={zoom}
+                  readerMode={readerMode}
+                >
+                  {page.kind === "front" ? (
+                    <FrontPageSheet
+                      page={page}
+                      editionLabel={editionLabel}
+                      bengaliDateLabel={
+                        selectedDay === "latest" ? bengaliDateLabel : ""
+                      }
+                      totalPages={pages.length}
+                    />
+                  ) : (
+                    <InsidePageSheet
+                      page={page}
+                      editionLabel={editionLabel}
+                      totalPages={pages.length}
+                    />
+                  )}
+                </ScaledBroadsheet>
+              ))}
+            </div>
           </div>
+        )}
+
+        {/* Bottom "সকল পাতা" (All Pages Miniature Preview Strip) */}
+        {pages.length > 0 && (
+          <section
+            id="epaper-all-pages"
+            className="tpt-epaper-allpages tpt-print-hide"
+            aria-label="সকল পাতা"
+          >
+            <div className="tpt-epaper-allpages-banner">
+              <span>সকল পাতা</span>
+              <small>যেকোনো পাতায় ক্লিক করে পড়ুন ({toBnDigits(pages.length)} পৃষ্ঠা)</small>
+            </div>
+
+            <div className="tpt-epaper-thumb-strip">
+              {pages.map((page) => {
+                const isSelected = !viewAll && safePageNumber === page.number;
+                return (
+                  <button
+                    key={page.number}
+                    type="button"
+                    onClick={() => selectPage(page.number, true)}
+                    className={`tpt-epaper-thumb-card ${isSelected ? "is-active" : ""}`}
+                    aria-label={`${page.title} দেখুন`}
+                  >
+                    <span className="tpt-epaper-thumb-badge">
+                      {toBnDigits(page.number)}
+                    </span>
+                    <div className="tpt-epaper-thumb-viewport" aria-hidden="true">
+                      <div className="tpt-epaper-thumb-scale">
+                        {page.kind === "front" ? (
+                          <FrontPageSheet
+                            page={page}
+                            editionLabel={editionLabel}
+                            bengaliDateLabel={
+                              selectedDay === "latest" ? bengaliDateLabel : ""
+                            }
+                            totalPages={pages.length}
+                            preview
+                          />
+                        ) : (
+                          <InsidePageSheet
+                            page={page}
+                            editionLabel={editionLabel}
+                            totalPages={pages.length}
+                            preview
+                          />
+                        )}
+                      </div>
+                    </div>
+                    <div className="tpt-epaper-thumb-caption">
+                      <strong>{page.title}</strong>
+                      <span>{page.subtitle}</span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
         )}
       </main>
       <Footer />

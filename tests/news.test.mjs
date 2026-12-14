@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { renderArticlePage } from '../src/lib/article-page.server.js';
 import { normalizeArticle, plainParagraphs, publicationDate, safeArticleHtml, safeVideoUrl, decodeSegment } from '../src/lib/news-format.js';
-import { getArticles, getCategories, getArticle, getCategoryArticles } from '../src/lib/news.js';
+import { getArticles, getHomepageArticles, getCategories, getArticle, getCategoryArticles } from '../src/lib/news.js';
 import { cacheNewsRequest } from '../src/lib/news-cache.js';
 import { navigationItems, isHomeCategory } from '../src/lib/navigation.js';
+import { buildEditionPages, formatCompactBanglaDate, getEditionDays, storyExcerpt } from '../src/lib/epaper.js';
 
 const category={id:1,name:'অর্থনীতি',slug:'business'};
 const article={id:1,slug:'বাংলা-সংবাদ',title:'বাংলা সংবাদ',category,status:'PUBLISHED',published_at:'2026-11-09T20:00:00Z'};
@@ -140,3 +141,55 @@ test('article previews use the site shell for missing, unpublished, or unavailab
   fetch.mock.mockImplementation(async () => json({}, 503));
   assert.deepEqual(await renderArticlePage(html, article.slug), { status: 200, html });
 });
+
+test('e-paper paginates front and inside broadsheet pages and formats compact Bangla dates', () => {
+  assert.equal(formatCompactBanglaDate('2026-12-12'), '১২-১২-২০২৬');
+  assert.equal(formatCompactBanglaDate('latest'), 'সর্বশেষ সংখ্যা');
+  assert.equal(storyExcerpt({ subtitle: 'সংক্ষিপ্ত বিবরণ' }, 10), 'সংক্ষিপ্ত…');
+
+  const stories = Array.from({ length: 16 }, (_, idx) => ({
+    id: `story-${idx + 1}`,
+    title: `শিরোনাম ${idx + 1}`,
+    categoryLabel: idx < 9 ? 'বাংলাদেশ' : 'আন্তর্জাতিক',
+    publishedISO: idx < 10 ? '2026-12-12T06:00:00Z' : '2026-12-11T06:00:00Z',
+  }));
+  const days = getEditionDays(stories);
+  assert.deepEqual(days, [['2026-12-12', 10], ['2026-12-11', 6]]);
+
+  const pages = buildEditionPages(stories);
+  assert.equal(pages.length, 3);
+  assert.equal(pages[0].kind, 'front');
+  assert.equal(pages[0].stories.length, 9);
+  assert.equal(pages[1].kind, 'inside');
+  assert.equal(pages[1].stories.length, 6);
+  assert.equal(pages[2].stories.length, 1);
+  assert.deepEqual(buildEditionPages([]), []);
+});
+
+test('getHomepageArticles flattens ?homepage=1 sections, deduplicates slugs, and excludes drafts', async (t) => {
+  let requestedUrl = '';
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    requestedUrl = url;
+    return json({
+      latest: [
+        { ...article, id: 10, slug: 'lead-story', published_at: '2026-12-14T10:00:00Z' },
+        { ...article, id: 11, slug: 'draft-story', status: 'DRAFT', published_at: '2026-12-14T11:00:00Z' },
+      ],
+      opinion: [
+        { ...article, id: 12, slug: 'opinion-story', published_at: '2026-12-13T10:00:00Z' },
+      ],
+      sections: {
+        national: [
+          { ...article, id: 10, slug: 'lead-story', published_at: '2026-12-14T10:00:00Z' },
+          { ...article, id: 13, slug: 'national-story', published_at: '2026-12-14T08:00:00Z' },
+        ],
+      },
+    });
+  });
+
+  const list = await getHomepageArticles();
+  assert.ok(requestedUrl.endsWith('/api/news/articles/?homepage=1'));
+  assert.deepEqual(list.map((a) => a.id), ['lead-story', 'national-story', 'opinion-story']);
+});
+
+

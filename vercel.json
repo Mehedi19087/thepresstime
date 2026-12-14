@@ -15,14 +15,15 @@
       "dest": "/api-errors/forbidden.json"
     },
     {
-      "src": "^/api/news/(categories|articles|ads|(?:categories|articles)/[^/]+)/?$",
+      "src": "^/api/news/(categories|articles|ads|editorial-board|(?:categories|articles)/[^/]+)/?$",
       "methods": ["GET"],
       "dest": "https://newspaper.167.86.79.144.sslip.io/api/news/$1/",
       "transforms": [
         { "type": "request.headers", "op": "set", "target": { "key": "X-Tenant-Slug" }, "args": "thepresstime" },
         { "type": "request.headers", "op": "delete", "target": { "key": "Authorization" } },
         { "type": "request.headers", "op": "delete", "target": { "key": "Cookie" } },
-        { "type": "response.headers", "op": "set", "target": { "key": "Cache-Control" }, "args": "no-store" }
+        { "type": "response.headers", "op": "set", "target": { "key": "Cache-Control" }, "args": "public, max-age=30, s-maxage=60, stale-while-revalidate=300" },
+        { "type": "response.headers", "op": "set", "target": { "key": "CDN-Cache-Control" }, "args": "public, s-maxage=60, stale-while-revalidate=300" }
       ]
     },
     {

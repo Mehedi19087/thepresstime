@@ -2,11 +2,36 @@ import { normalizeArticle, decodeSegment } from "./news-format.js";
 import { categoryOrder, DEFAULT_TPT_CATEGORIES } from "./navigation.js";
 import { API_BASE, TENANT_SLUG } from "./news-config.js";
 
-export async function newsRequest(path, options = {}, { apiBase = API_BASE, tenant = TENANT_SLUG } = {}) {
-  const response = await fetch(`${apiBase}/api/news/${path}`, {
+const ARTICLE_CACHE_TTL_MS = 60_000;
+const ARTICLE_CACHE_MAX = 40;
+const articleDetailCache = new Map();
+const articleInflight = new Map();
+
+function isSameOriginBrowserProxy(apiBase, tenant) {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.location !== "undefined" &&
+    apiBase === API_BASE &&
+    tenant === TENANT_SLUG
+  );
+}
+
+export async function newsRequest(
+  path,
+  options = {},
+  { apiBase = API_BASE, tenant = TENANT_SLUG } = {}
+) {
+  const useProxy = isSameOriginBrowserProxy(apiBase, tenant);
+  const url = useProxy ? `/api/news/${path}` : `${apiBase}/api/news/${path}`;
+  const isPost = String(options.method || "GET").toUpperCase() === "POST";
+  const headers = useProxy
+    ? { ...options.headers }
+    : { "X-Tenant-Slug": tenant, ...options.headers };
+
+  const response = await fetch(url, {
     ...options,
-    headers: { "X-Tenant-Slug": tenant, ...options.headers },
-    cache: "no-store",
+    headers,
+    cache: useProxy && !isPost ? "default" : "no-store",
     signal: options.signal
       ? AbortSignal.any([options.signal, AbortSignal.timeout(12000)])
       : AbortSignal.timeout(12000),
@@ -46,7 +71,7 @@ export async function getCategories(signal) {
     const aHasSerial = typeof a.serial === "number";
     const bHasSerial = typeof b.serial === "number";
     if (aHasSerial && bHasSerial && a.serial !== b.serial) {
-      return aHasSerial ? a.serial - b.serial : 0;
+      return a.serial - b.serial;
     }
     if (aHasSerial !== bHasSerial) {
       return aHasSerial ? -1 : 1;
@@ -58,6 +83,38 @@ export async function getCategories(signal) {
   return categories;
 }
 
+/**
+ * Fast lightweight homepage payload (~15 KB vs ~800 KB full list).
+ * Flattens Django's { latest, opinion, sections } response into deduplicated normalized articles.
+ */
+export async function getHomepageArticles(signal) {
+  const data = await newsRequest("articles/?homepage=1", { signal });
+  let rawRows = [];
+  if (Array.isArray(data)) {
+    rawRows = data;
+  } else if (data && typeof data === "object") {
+    const sectionRows = data.sections && typeof data.sections === "object"
+      ? Object.values(data.sections).flatMap((v) => (Array.isArray(v) ? v : []))
+      : [];
+    rawRows = [
+      ...(Array.isArray(data.latest) ? data.latest : []),
+      ...(Array.isArray(data.opinion) ? data.opinion : []),
+      ...sectionRows,
+    ];
+  }
+
+  const seen = new Set();
+  const normalized = [];
+  for (const row of rawRows) {
+    if (!row || (row.status && row.status !== "PUBLISHED")) continue;
+    const key = row.slug || String(row.id || "");
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    normalized.push(normalizeArticle(row, API_BASE));
+  }
+  return normalized.sort((a, b) => Date.parse(b.publishedISO) - Date.parse(a.publishedISO));
+}
+
 export async function getArticles(signal) {
   const rows = await list("articles/", signal);
   return rows
@@ -66,23 +123,65 @@ export async function getArticles(signal) {
     .sort((a, b) => Date.parse(b.publishedISO) - Date.parse(a.publishedISO));
 }
 
+function readArticleDetailCache(id) {
+  const entry = articleDetailCache.get(id);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    articleDetailCache.delete(id);
+    return null;
+  }
+  return entry.value;
+}
+
+function writeArticleDetailCache(id, value) {
+  if (articleDetailCache.size >= ARTICLE_CACHE_MAX) {
+    const oldestKey = articleDetailCache.keys().next().value;
+    if (oldestKey !== undefined) articleDetailCache.delete(oldestKey);
+  }
+  articleDetailCache.set(id, { value, expiresAt: Date.now() + ARTICLE_CACHE_TTL_MS });
+}
+
 export async function getArticle(slug, signal, config) {
   const id = decodeSegment(slug);
   if (!id || id === "." || id === ".." || /[/\\]/.test(id)) {
     return { article: null, error: false, notFound: true };
   }
-  try {
-    const article = await newsRequest(`articles/${encodeURIComponent(id)}/`, { signal }, config);
-    if (article.status && article.status !== "PUBLISHED") {
-      return { article: null, error: false, notFound: true };
-    }
-    return {
-      article: normalizeArticle(article, config?.apiBase || API_BASE),
-      error: false,
-    };
-  } catch (error) {
-    return { article: null, error: error.status !== 404, notFound: error.status === 404 };
+
+  const allowClientCache = typeof window !== "undefined" && !config;
+  if (allowClientCache) {
+    const cached = readArticleDetailCache(id);
+    if (cached) return cached;
+    if (articleInflight.has(id)) return articleInflight.get(id);
   }
+
+  const run = (async () => {
+    try {
+      const article = await newsRequest(`articles/${encodeURIComponent(id)}/`, { signal }, config);
+      if (article.status && article.status !== "PUBLISHED") {
+        return { article: null, error: false, notFound: true };
+      }
+      const result = {
+        article: normalizeArticle(article, config?.apiBase || API_BASE),
+        error: false,
+      };
+      if (allowClientCache) writeArticleDetailCache(id, result);
+      return result;
+    } catch (error) {
+      return { article: null, error: error.status !== 404, notFound: error.status === 404 };
+    } finally {
+      if (allowClientCache) articleInflight.delete(id);
+    }
+  })();
+
+  if (allowClientCache) articleInflight.set(id, run);
+  return run;
+}
+
+export function prefetchArticle(slug) {
+  if (typeof window === "undefined" || !slug) return;
+  const id = decodeSegment(slug);
+  if (!id || readArticleDetailCache(id) || articleInflight.has(id)) return;
+  getArticle(id).catch(() => {});
 }
 
 export const DEFAULT_EDITORIAL_BOARD = [

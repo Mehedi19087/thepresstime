@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "@/components/common/Link";
 import { Camera, Mail, PlayCircle } from "lucide-react";
 import Header from "@/components/common/Header";
@@ -10,10 +10,39 @@ import NewsSidebar from "@/components/news/NewsSidebar";
 import NewsState from "@/components/news/NewsState";
 import { isHomeCategory } from "@/lib/navigation";
 
+const INITIAL_VISIBLE_SECTIONS = 2;
+const SECTION_BATCH_SIZE = 2;
+
+function HomeSkeleton() {
+  return (
+    <div className="tpt-home-skeleton" aria-busy="true" aria-label="সংবাদ লোড হচ্ছে">
+      <div className="tpt-skel-front">
+        <div className="tpt-skel-lead">
+          <div className="tpt-skel-box tpt-skel-hero-img" />
+          <div className="tpt-skel-line is-short" />
+          <div className="tpt-skel-line is-title" />
+          <div className="tpt-skel-line" />
+        </div>
+        <div className="tpt-skel-grid">
+          {Array.from({ length: 4 }, (_, idx) => (
+            <div key={idx} className="tpt-skel-card">
+              <div className="tpt-skel-box tpt-skel-card-img" />
+              <div className="tpt-skel-line is-short" />
+              <div className="tpt-skel-line" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function Home() {
   const { articles, categories, articlesLoading, error } = useNews();
   const [email, setEmail] = useState("");
   const [subscribed, setSubscribed] = useState(false);
+  const [visibleSectionCount, setVisibleSectionCount] = useState(INITIAL_VISIBLE_SECTIONS);
+  const sentinelRef = useRef(null);
 
   const homeCategories = categories
     .filter((c) => isHomeCategory(c.slug))
@@ -22,6 +51,32 @@ export default function Home() {
       stories: articles.filter((a) => a.category === category.slug).slice(0, 5),
     }))
     .filter(({ stories }) => stories.length > 0);
+
+  // Progressive scroll reveal with 600px look-ahead so readers never wait
+  useEffect(() => {
+    const el = sentinelRef.current;
+    if (!el || visibleSectionCount >= homeCategories.length) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setVisibleSectionCount(homeCategories.length);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleSectionCount((count) =>
+            Math.min(homeCategories.length, count + SECTION_BATCH_SIZE)
+          );
+        }
+      },
+      { rootMargin: "600px 0px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visibleSectionCount, homeCategories.length]);
+
+  const visibleCategories = homeCategories.slice(0, visibleSectionCount);
+  const hasMoreSections = visibleSectionCount < homeCategories.length;
 
   const lead = articles.find((a) => a.image) || articles[0];
   const rest = articles.filter((a) => a.id !== lead?.id);
@@ -42,11 +97,11 @@ export default function Home() {
       <AdSlot />
       <main className="site-width journal-home">
         <h1 className="sr-only">
-          THE PRESS TIME — দ্য প্রেস টাইম | সময়ের সংবাদ — Independent News, In-depth Analysis & Global Perspective
+          THE PRESS TIME — দ্য প্রেস টাইম | সময়ের সংবাদ — Independent News, In-depth Analysis &amp; Global Perspective
         </h1>
 
-        {error && <NewsState error />}
-        {articlesLoading && <NewsState loading />}
+        {error && !articles.length && <NewsState error />}
+        {articlesLoading && !articles.length && <HomeSkeleton />}
         {!articlesLoading && !error && !articles.length && (
           <NewsState
             title="THE PRESS TIME — দ্য প্রেস টাইম (সময়ের সংবাদ)"
@@ -54,7 +109,7 @@ export default function Home() {
           />
         )}
 
-        {/* Sections 5 & 6: Lead Story + Top Stories + Category Bands + Sidebar */}
+        {/* Sections 5 & 6: Lead Story + Top Stories + Progressive Category Bands + Sidebar */}
         <div className="journal-home-layout">
           <div>
             {articles.length > 0 && (
@@ -81,8 +136,8 @@ export default function Home() {
               </div>
             )}
 
-            {/* Sections 7–15: Bangladesh, International, Politics, Human Rights, Climate, Economy, Investigative, Opinion */}
-            {homeCategories.map(({ category, stories }) => (
+            {/* Progressive Category Bands (mount 600px ahead of scroll) */}
+            {visibleCategories.map(({ category, stories }) => (
               <section
                 key={category.slug}
                 id={`section-${category.slug}`}
@@ -123,6 +178,14 @@ export default function Home() {
                 </div>
               </section>
             ))}
+
+            {hasMoreSections && (
+              <div
+                ref={sentinelRef}
+                className="tpt-scroll-sentinel"
+                aria-hidden="true"
+              />
+            )}
           </div>
           {articles.length > 0 && <NewsSidebar articles={articles} categories={categories} />}
         </div>

@@ -2,19 +2,6 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, Outlet, RouterProvider, ScrollRestoration } from "react-router-dom";
 import PublicLayout from "./app/layout";
 import Home from "./app/page";
-import Archive from "./app/archive/page";
-import Search from "./app/search/page";
-import Today from "./app/newstoday/page";
-import ArchiveCalendar from "./app/archive-calendar/page";
-import PhotoPage from "./app/photostory/page";
-import VideoPage from "./app/tube/page";
-import Videos from "./app/videos/page";
-import English from "./app/en/page";
-import PrintEdition from "./app/print/page";
-import Info from "./app/[section]/page";
-import Article, { loadArticle } from "./app/news/[id]/page";
-import ArticleAlias from "./app/article/[id]/page";
-import Category, { loadCategory } from "./app/category/[slug]/page";
 import NotFound from "./app/not-found";
 import "./app/globals.css";
 import "./app/news.css";
@@ -37,19 +24,40 @@ const router = createBrowserRouter([{
       Component: PublicLayout,
       children: [
         { index: true, Component: Home },
-        { path: "news/:id", loader: loadArticle, Component: Article },
-        { path: "article/:id", loader: loadArticle, Component: ArticleAlias },
-        { path: "category/:slug", loader: loadCategory, Component: Category },
-        { path: "archive", Component: Archive },
-        { path: "search", Component: Search },
-        { path: "newstoday", Component: Today },
-        { path: "archive-calendar", Component: ArchiveCalendar },
-        { path: "photostory", Component: PhotoPage },
-        { path: "tube", Component: VideoPage },
-        { path: "videos", Component: Videos },
-        { path: "en", Component: English },
-        { path: "print", Component: PrintEdition },
-        { path: ":section", Component: Info },
+        {
+          path: "news/:id",
+          lazy: async () => {
+            const mod = await import("./app/news/[id]/page");
+            return { Component: mod.default, loader: mod.loadArticle };
+          },
+        },
+        {
+          path: "article/:id",
+          lazy: async () => {
+            const [aliasMod, articleMod] = await Promise.all([
+              import("./app/article/[id]/page"),
+              import("./app/news/[id]/page"),
+            ]);
+            return { Component: aliasMod.default, loader: articleMod.loadArticle };
+          },
+        },
+        {
+          path: "category/:slug",
+          lazy: async () => {
+            const mod = await import("./app/category/[slug]/page");
+            return { Component: mod.default, loader: mod.loadCategory };
+          },
+        },
+        { path: "archive", lazy: lazyPage(() => import("./app/archive/page")) },
+        { path: "search", lazy: lazyPage(() => import("./app/search/page")) },
+        { path: "newstoday", lazy: lazyPage(() => import("./app/newstoday/page")) },
+        { path: "archive-calendar", lazy: lazyPage(() => import("./app/archive-calendar/page")) },
+        { path: "photostory", lazy: lazyPage(() => import("./app/photostory/page")) },
+        { path: "tube", lazy: lazyPage(() => import("./app/tube/page")) },
+        { path: "videos", lazy: lazyPage(() => import("./app/videos/page")) },
+        { path: "en", lazy: lazyPage(() => import("./app/en/page")) },
+        { path: "print", lazy: lazyPage(() => import("./app/print/page")) },
+        { path: ":section", lazy: lazyPage(() => import("./app/[section]/page")) },
         { path: "*", Component: NotFound },
         { path: "admin/*", Component: NotFound },
       ],
