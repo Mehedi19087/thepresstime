@@ -6,6 +6,7 @@ import Footer from "@/components/common/Footer";
 import NewsImage from "@/components/news/NewsImage";
 import NewsState from "@/components/news/NewsState";
 import { useNews } from "@/components/news/NewsProvider";
+import { getArticle } from "@/lib/news";
 import { publicationDate } from "@/lib/news-format";
 import {
   buildEditionPages,
@@ -13,6 +14,7 @@ import {
   formatFullBanglaDate,
   getEditionDays,
   storyExcerpt,
+  storyParagraphs,
   toBnDigits,
 } from "@/lib/epaper";
 import {
@@ -21,9 +23,8 @@ import {
   ChevronLeft,
   ChevronRight,
   ClipboardList,
-  LayoutGrid,
+  Layers,
   MonitorSmartphone,
-  Newspaper,
   Printer,
   ZoomIn,
   ZoomOut,
@@ -56,22 +57,25 @@ function FrontPageSheet({
   const remaining = stories.filter(
     (s) => s && s.id !== lead?.id && s.id !== col4Story?.id && s.id !== rightHero?.id
   );
-  const midLeft = remaining[0];
-  const midRightA = remaining[1];
-  const midRightB = remaining[2];
-  const bottomLeft = remaining[3];
-  const bottomMid = remaining[4];
-  const bottomRight = remaining[5];
+  const midLeft = remaining.find((s) => s.image) || remaining[0];
+  const afterMidLeft = remaining.filter((s) => s && s.id !== midLeft?.id);
+  const midRightA = afterMidLeft[0];
+  const midRightB = afterMidLeft[1];
+  const bottomLeft = afterMidLeft[2];
+  const bottomMid = afterMidLeft[3];
+  const bottomRight = afterMidLeft[4];
 
   const earLeft = col4Story || midLeft || lead;
   const earRight = rightHero || midRightA || stories[1];
 
-  const leadBodyText =
-    Array.isArray(lead?.content) && lead.content.length > 0
-      ? lead.content.slice(0, 3)
-      : lead?.subtitle
-      ? [lead.subtitle]
-      : [];
+  const leadParagraphs = storyParagraphs(lead, 6, 1350);
+  const col4Paragraphs = storyParagraphs(col4Story, 4, 620);
+  const midLeftParagraphs = storyParagraphs(midLeft, 4, 520);
+  const midRightAParagraphs = storyParagraphs(midRightA, 3, 420);
+  const midRightBParagraphs = storyParagraphs(midRightB, 3, 460);
+  const bottomLeftParagraphs = storyParagraphs(bottomLeft, 3, 480);
+  const bottomMidParagraphs = storyParagraphs(bottomMid, 3, 360);
+  const bottomRightParagraphs = storyParagraphs(bottomRight, 4, 620);
 
   const summaryPoints = lead?.aiSummary
     ? lead.aiSummary
@@ -81,9 +85,17 @@ function FrontPageSheet({
         .slice(0, 3)
     : [];
 
+  const specialPoints = bottomRight?.aiSummary
+    ? bottomRight.aiSummary
+        .split(/(?<=[।!?])\s+|\n+/)
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .slice(0, 3)
+    : [];
+
   return (
     <article className="tpt-epaper-sheet">
-      {/* Compact Kalbela-Style Print Masthead */}
+      {/* Kalbela-Style Classic Newspaper Masthead */}
       <header className="tpt-epaper-masthead">
         <div className="tpt-epaper-masthead-grid">
           <div className="tpt-epaper-ear-box">
@@ -96,14 +108,14 @@ function FrontPageSheet({
                 {earLeft.image && (
                   <NewsImage
                     src={earLeft.image}
-                    maxWidth={preview ? 120 : 160}
+                    maxWidth={preview ? 110 : 160}
                     alt={preview ? "" : earLeft.title}
                     loading="lazy"
                   />
                 )}
-                <div>
-                  <span>{earLeft.categoryLabel || "শীর্ষ"}</span>
+                <div className="tpt-epaper-ear-copy">
                   <strong>{earLeft.title}</strong>
+                  <span className="tpt-epaper-ear-page">» পৃষ্ঠা ২</span>
                 </div>
               </StoryContainer>
             )}
@@ -116,16 +128,20 @@ function FrontPageSheet({
               className="tpt-epaper-logo"
             />
             <div className="tpt-epaper-date-strip">
-              <span>ঢাকা, বাংলাদেশ</span>
-              <span>|</span>
-              <span>
-                {editionLabel}
-                {bengaliDateLabel ? ` • ${bengaliDateLabel}` : ""}
-              </span>
-              <span>|</span>
-              <span>পৃষ্ঠা {toBnDigits(page.number)}/{toBnDigits(totalPages)}</span>
-              <span>|</span>
-              <span>thepresstime.com</span>
+              <span>ঢাকা, {editionLabel}</span>
+              {bengaliDateLabel && (
+                <>
+                  <span>•</span>
+                  <span>{bengaliDateLabel}</span>
+                </>
+              )}
+              <span>•</span>
+              <span>পৃষ্ঠা {toBnDigits(totalPages)}</span>
+            </div>
+            <div className="tpt-epaper-masthead-ribbon">
+              <span>দৈনিক ডিজিটাল সংস্করণ</span>
+              <span className="tpt-epaper-domain-pill">WWW.THEPRESSTIME.COM</span>
+              <span>মূল্য: ফ্রি ই-পেপার</span>
             </div>
           </div>
 
@@ -136,14 +152,14 @@ function FrontPageSheet({
                 href={`/news/${earRight.id}`}
                 className="tpt-epaper-ear-link"
               >
-                <div>
-                  <span>{earRight.categoryLabel || "বিশেষ"}</span>
+                <div className="tpt-epaper-ear-copy">
                   <strong>{earRight.title}</strong>
+                  <span className="tpt-epaper-ear-page">পৃষ্ঠা ৩ «</span>
                 </div>
                 {earRight.image && (
                   <NewsImage
                     src={earRight.image}
-                    maxWidth={preview ? 120 : 160}
+                    maxWidth={preview ? 110 : 160}
                     alt={preview ? "" : earRight.title}
                     loading="lazy"
                   />
@@ -154,7 +170,7 @@ function FrontPageSheet({
         </div>
       </header>
 
-      {/* Band 1: 6-Column Dense Print Upper Fold */}
+      {/* Band 1: Exact 6-Column Broadsheet Upper Fold (3-col Red Lead + 1-col Report + 2-col Tall Hero Photo) */}
       <div className="tpt-print-row-1">
         {lead && (
           <div className="tpt-print-lead-col">
@@ -163,28 +179,14 @@ function FrontPageSheet({
               href={`/news/${lead.id}`}
               className="tpt-epaper-story-link"
             >
-              {lead.categoryLabel && (
-                <span className="tpt-print-kicker">{lead.categoryLabel}</span>
-              )}
               <h2 className="tpt-print-lead-headline">{lead.title}</h2>
               <div className="tpt-print-byline">
-                <span>{lead.author}</span>
+                <span>{lead.categoryLabel || "প্রধান সংবাদ"}</span>
                 <span>•</span>
-                <time>{lead.publishedAt}</time>
+                <span>{lead.author}</span>
               </div>
 
               <div className="tpt-print-lead-columns">
-                {lead.image && (
-                  <figure className="tpt-print-inline-photo">
-                    <NewsImage
-                      src={lead.image}
-                      maxWidth={preview ? 220 : 480}
-                      alt={preview ? "" : lead.title}
-                      loading={preview ? "lazy" : "eager"}
-                      fetchPriority={preview ? "auto" : "high"}
-                    />
-                  </figure>
-                )}
                 {summaryPoints.length > 0 && (
                   <div className="tpt-print-callout">
                     <strong>এক নজরে</strong>
@@ -195,11 +197,16 @@ function FrontPageSheet({
                     </ul>
                   </div>
                 )}
-                {leadBodyText.map((p, idx) => (
-                  <p key={idx} className={idx === 0 ? "tpt-print-dropcap" : ""}>
-                    {p.length > 260 ? `${p.slice(0, 260).trim()}…` : p}
-                  </p>
-                ))}
+                {leadParagraphs.length > 0 ? (
+                  leadParagraphs.map((p, idx) => (
+                    <p key={idx} className={idx === 0 ? "tpt-print-dropcap" : ""}>
+                      {p}
+                    </p>
+                  ))
+                ) : (
+                  <p className="tpt-print-dropcap">{storyExcerpt(lead, 420)}</p>
+                )}
+                <span className="tpt-print-cont">— এরপর পৃষ্ঠা ২ কলাম ৩</span>
               </div>
             </StoryContainer>
           </div>
@@ -213,13 +220,20 @@ function FrontPageSheet({
               className="tpt-epaper-story-link"
             >
               {col4Story.categoryLabel && (
-                <span className="tpt-print-kicker">{col4Story.categoryLabel}</span>
+                <span className="tpt-print-overline">{col4Story.categoryLabel}</span>
               )}
               <h3 className="tpt-print-sub-headline">{col4Story.title}</h3>
               <div className="tpt-print-byline">
                 <span>{col4Story.author}</span>
               </div>
-              <p className="tpt-print-body-text">{storyExcerpt(col4Story, 250)}</p>
+              <div className="tpt-print-body-stack">
+                {col4Paragraphs.length > 0 ? (
+                  col4Paragraphs.map((p, idx) => <p key={idx}>{p}</p>)
+                ) : (
+                  <p>{storyExcerpt(col4Story, 340)}</p>
+                )}
+              </div>
+              <span className="tpt-print-cont">— এরপর পৃষ্ঠা ২</span>
             </StoryContainer>
           </div>
         )}
@@ -231,28 +245,32 @@ function FrontPageSheet({
               href={`/news/${rightHero.id}`}
               className="tpt-epaper-story-link"
             >
-              {rightHero.image && (
+              {rightHero.image ? (
                 <figure className="tpt-print-tall-photo">
                   <NewsImage
                     src={rightHero.image}
-                    maxWidth={preview ? 240 : 520}
+                    maxWidth={preview ? 240 : 540}
                     alt={preview ? "" : rightHero.title}
-                    loading="lazy"
+                    loading={preview ? "lazy" : "eager"}
+                    fetchPriority={preview ? "auto" : "high"}
                   />
-                  {rightHero.caption && <figcaption>{rightHero.caption}</figcaption>}
+                  <figcaption>
+                    <strong>{rightHero.title}</strong>
+                    {rightHero.caption ? ` — ${rightHero.caption}` : ` — ${storyExcerpt(rightHero, 140)}`}
+                  </figcaption>
                 </figure>
+              ) : (
+                <>
+                  <h3 className="tpt-print-sub-headline is-bold">{rightHero.title}</h3>
+                  <p className="tpt-print-body-text">{storyExcerpt(rightHero, 360)}</p>
+                </>
               )}
-              {rightHero.categoryLabel && (
-                <span className="tpt-print-kicker">{rightHero.categoryLabel}</span>
-              )}
-              <h3 className="tpt-print-sub-headline is-bold">{rightHero.title}</h3>
-              <p className="tpt-print-body-text">{storyExcerpt(rightHero, 150)}</p>
             </StoryContainer>
           </div>
         )}
       </div>
 
-      {/* Band 2: Middle Broadsheet Row (Wide Photo Story + Twin Dense Columns) */}
+      {/* Band 2: Middle Broadsheet Fold (3-col Wide Photo Story + 1-col Text + 2-col Portrait Feature) */}
       {(midLeft || midRightA || midRightB) && (
         <div className="tpt-print-row-2">
           {midLeft && (
@@ -270,126 +288,173 @@ function FrontPageSheet({
                       alt={preview ? "" : midLeft.title}
                       loading="lazy"
                     />
+                    {midLeft.caption && <figcaption>{midLeft.caption}</figcaption>}
                   </figure>
-                )}
-                {midLeft.categoryLabel && (
-                  <span className="tpt-print-kicker">{midLeft.categoryLabel}</span>
                 )}
                 <h3 className="tpt-print-mid-headline">{midLeft.title}</h3>
                 <div className="tpt-print-2col-body">
-                  <p>{storyExcerpt(midLeft, 240)}</p>
+                  {midLeftParagraphs.length > 0 ? (
+                    midLeftParagraphs.map((p, idx) => <p key={idx}>{p}</p>)
+                  ) : (
+                    <p>{storyExcerpt(midLeft, 340)}</p>
+                  )}
                 </div>
               </StoryContainer>
             </div>
           )}
 
-          {(midRightA || midRightB) && (
-            <div className="tpt-print-twin-cols">
-              {midRightA && (
-                <StoryContainer
-                  preview={preview}
-                  href={`/news/${midRightA.id}`}
-                  className="tpt-print-cell"
-                >
-                  {midRightA.categoryLabel && (
-                    <span className="tpt-print-kicker">{midRightA.categoryLabel}</span>
+          {midRightA && (
+            <div className="tpt-print-mid-narrow">
+              <StoryContainer
+                preview={preview}
+                href={`/news/${midRightA.id}`}
+                className="tpt-epaper-story-link"
+              >
+                <h3 className="tpt-print-sub-headline">{midRightA.title}</h3>
+                <div className="tpt-print-byline">
+                  <span>{midRightA.author}</span>
+                </div>
+                <div className="tpt-print-body-stack">
+                  {midRightAParagraphs.length > 0 ? (
+                    midRightAParagraphs.map((p, idx) => <p key={idx}>{p}</p>)
+                  ) : (
+                    <p>{storyExcerpt(midRightA, 300)}</p>
                   )}
-                  <h3 className="tpt-print-sub-headline">{midRightA.title}</h3>
-                  <p className="tpt-print-body-text">{storyExcerpt(midRightA, 210)}</p>
-                </StoryContainer>
-              )}
+                </div>
+              </StoryContainer>
+            </div>
+          )}
 
-              {midRightB && (
-                <StoryContainer
-                  preview={preview}
-                  href={`/news/${midRightB.id}`}
-                  className="tpt-print-cell"
-                >
+          {midRightB && (
+            <div className="tpt-print-mid-right-pair">
+              <StoryContainer
+                preview={preview}
+                href={`/news/${midRightB.id}`}
+                className="tpt-epaper-story-link"
+              >
+                <h3 className="tpt-print-sub-headline is-bold">{midRightB.title}</h3>
+                <div className="tpt-print-portrait-split">
+                  <div className="tpt-print-body-stack">
+                    {midRightBParagraphs.length > 0 ? (
+                      midRightBParagraphs.map((p, idx) => <p key={idx}>{p}</p>)
+                    ) : (
+                      <p>{storyExcerpt(midRightB, 320)}</p>
+                    )}
+                  </div>
                   {midRightB.image && (
-                    <div className="tpt-print-mini-thumb">
+                    <figure className="tpt-print-portrait-photo">
                       <NewsImage
                         src={midRightB.image}
                         maxWidth={preview ? 140 : 280}
                         alt={preview ? "" : midRightB.title}
                         loading="lazy"
                       />
-                    </div>
+                    </figure>
                   )}
-                  {midRightB.categoryLabel && (
-                    <span className="tpt-print-kicker">{midRightB.categoryLabel}</span>
-                  )}
-                  <h3 className="tpt-print-sub-headline">{midRightB.title}</h3>
-                  <p className="tpt-print-body-text">{storyExcerpt(midRightB, 175)}</p>
-                </StoryContainer>
-              )}
+                </div>
+              </StoryContainer>
             </div>
           )}
         </div>
       )}
 
-      {/* Band 3: Lower Broadsheet Row (Multi-Column + Tinted Special Feature) */}
+      {/* Band 3: Lower Broadsheet Fold (2-col Report + 1-col Bottom Photo + 3-col Warm Special Feature Box) */}
       {(bottomLeft || bottomMid || bottomRight) && (
         <div className="tpt-print-row-3">
           {bottomLeft && (
-            <StoryContainer
-              preview={preview}
-              href={`/news/${bottomLeft.id}`}
-              className="tpt-print-cell"
-            >
-              {bottomLeft.categoryLabel && (
-                <span className="tpt-print-kicker">{bottomLeft.categoryLabel}</span>
-              )}
-              <h3 className="tpt-print-sub-headline is-lg">{bottomLeft.title}</h3>
-              <p className="tpt-print-body-text">{storyExcerpt(bottomLeft, 210)}</p>
-            </StoryContainer>
+            <div className="tpt-print-bottom-left">
+              <StoryContainer
+                preview={preview}
+                href={`/news/${bottomLeft.id}`}
+                className="tpt-epaper-story-link"
+              >
+                <h3 className="tpt-print-sub-headline is-lg">{bottomLeft.title}</h3>
+                <div className="tpt-print-byline">
+                  <span>{bottomLeft.author}</span>
+                </div>
+                <div className="tpt-print-2col-body">
+                  {bottomLeftParagraphs.length > 0 ? (
+                    bottomLeftParagraphs.map((p, idx) => <p key={idx}>{p}</p>)
+                  ) : (
+                    <p>{storyExcerpt(bottomLeft, 340)}</p>
+                  )}
+                </div>
+              </StoryContainer>
+            </div>
           )}
 
           {bottomMid && (
-            <StoryContainer
-              preview={preview}
-              href={`/news/${bottomMid.id}`}
-              className="tpt-print-cell"
-            >
-              {bottomMid.image && (
-                <div className="tpt-print-mini-thumb">
-                  <NewsImage
-                    src={bottomMid.image}
-                    maxWidth={preview ? 140 : 280}
-                    alt={preview ? "" : bottomMid.title}
-                    loading="lazy"
-                  />
+            <div className="tpt-print-bottom-mid">
+              <StoryContainer
+                preview={preview}
+                href={`/news/${bottomMid.id}`}
+                className="tpt-epaper-story-link"
+              >
+                <h3 className="tpt-print-sub-headline">{bottomMid.title}</h3>
+                <div className="tpt-print-body-stack">
+                  {bottomMidParagraphs.length > 0 ? (
+                    bottomMidParagraphs.map((p, idx) => <p key={idx}>{p}</p>)
+                  ) : (
+                    <p>{storyExcerpt(bottomMid, 240)}</p>
+                  )}
                 </div>
-              )}
-              {bottomMid.categoryLabel && (
-                <span className="tpt-print-kicker">{bottomMid.categoryLabel}</span>
-              )}
-              <h3 className="tpt-print-sub-headline">{bottomMid.title}</h3>
-              <p className="tpt-print-body-text">{storyExcerpt(bottomMid, 170)}</p>
-            </StoryContainer>
+                {bottomMid.image && (
+                  <div className="tpt-print-bottom-thumb">
+                    <NewsImage
+                      src={bottomMid.image}
+                      maxWidth={preview ? 140 : 260}
+                      alt={preview ? "" : bottomMid.title}
+                      loading="lazy"
+                    />
+                  </div>
+                )}
+              </StoryContainer>
+            </div>
           )}
 
           {bottomRight && (
-            <StoryContainer
-              preview={preview}
-              href={`/news/${bottomRight.id}`}
-              className="tpt-print-cell is-tinted"
-            >
-              {bottomRight.categoryLabel && (
-                <span className="tpt-print-kicker">{bottomRight.categoryLabel}</span>
-              )}
-              <h3 className="tpt-print-sub-headline is-lg">{bottomRight.title}</h3>
-              <div className="tpt-print-tinted-inner">
-                {bottomRight.image && (
-                  <NewsImage
-                    src={bottomRight.image}
-                    maxWidth={preview ? 140 : 240}
-                    alt={preview ? "" : bottomRight.title}
-                    loading="lazy"
-                  />
-                )}
-                <p className="tpt-print-body-text">{storyExcerpt(bottomRight, 190)}</p>
-              </div>
-            </StoryContainer>
+            <div className="tpt-print-bottom-special">
+              <StoryContainer
+                preview={preview}
+                href={`/news/${bottomRight.id}`}
+                className="tpt-epaper-story-link"
+              >
+                <h3 className="tpt-print-special-headline">{bottomRight.title}</h3>
+                <div className="tpt-print-special-top">
+                  {bottomRight.image && (
+                    <figure className="tpt-print-special-photo">
+                      <NewsImage
+                        src={bottomRight.image}
+                        maxWidth={preview ? 160 : 320}
+                        alt={preview ? "" : bottomRight.title}
+                        loading="lazy"
+                      />
+                    </figure>
+                  )}
+                  <div className="tpt-print-special-highlights">
+                    <span className="tpt-print-special-tag">
+                      {bottomRight.categoryLabel || "বিশেষ প্রতিবেদন"}
+                    </span>
+                    {specialPoints.length > 0 ? (
+                      <ul>
+                        {specialPoints.map((pt, i) => (
+                          <li key={i}>{pt}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p>{storyExcerpt(bottomRight, 200)}</p>
+                    )}
+                  </div>
+                </div>
+                <div className="tpt-print-3col-body">
+                  {bottomRightParagraphs.length > 0 ? (
+                    bottomRightParagraphs.map((p, idx) => <p key={idx}>{p}</p>)
+                  ) : (
+                    <p>{storyExcerpt(bottomRight, 380)}</p>
+                  )}
+                </div>
+              </StoryContainer>
+            </div>
           )}
         </div>
       )}
@@ -407,6 +472,7 @@ function FrontPageSheet({
 function InsidePageSheet({ page, editionLabel, totalPages, preview = false }) {
   const feature = page.stories[0];
   const others = page.stories.slice(1);
+  const featureParagraphs = storyParagraphs(feature, 5, 850);
 
   return (
     <article className="tpt-epaper-sheet">
@@ -430,30 +496,31 @@ function InsidePageSheet({ page, editionLabel, totalPages, preview = false }) {
           <StoryContainer
             preview={preview}
             href={`/news/${feature.id}`}
-            className="tpt-epaper-inside-feature-grid"
+            className="tpt-epaper-story-link"
           >
-            {feature.image && (
-              <div className="tpt-epaper-inside-photo">
-                <NewsImage
-                  src={feature.image}
-                  maxWidth={preview ? 220 : 540}
-                  alt={preview ? "" : feature.title}
-                  loading="lazy"
-                />
-              </div>
-            )}
-            <div>
-              {feature.categoryLabel && (
-                <span className="tpt-print-kicker">{feature.categoryLabel}</span>
+            <h2 className="tpt-epaper-inside-headline">{feature.title}</h2>
+            <div className="tpt-print-byline">
+              <span>{feature.categoryLabel || page.subtitle}</span>
+              <span>•</span>
+              <span>{feature.author}</span>
+            </div>
+            <div className="tpt-epaper-inside-feature-grid">
+              {feature.image && (
+                <div className="tpt-epaper-inside-photo">
+                  <NewsImage
+                    src={feature.image}
+                    maxWidth={preview ? 220 : 540}
+                    alt={preview ? "" : feature.title}
+                    loading="lazy"
+                  />
+                </div>
               )}
-              <h2>{feature.title}</h2>
-              <div className="tpt-print-byline">
-                <span>{feature.author}</span>
-                <span>•</span>
-                <time>{feature.publishedAt}</time>
-              </div>
               <div className="tpt-print-2col-body">
-                <p>{storyExcerpt(feature, 300)}</p>
+                {featureParagraphs.length > 0 ? (
+                  featureParagraphs.map((p, idx) => <p key={idx}>{p}</p>)
+                ) : (
+                  <p>{storyExcerpt(feature, 420)}</p>
+                )}
               </div>
             </div>
           </StoryContainer>
@@ -462,30 +529,39 @@ function InsidePageSheet({ page, editionLabel, totalPages, preview = false }) {
 
       {others.length > 0 && (
         <div className="tpt-epaper-inside-grid">
-          {others.map((story) => (
-            <StoryContainer
-              key={story.id}
-              preview={preview}
-              href={`/news/${story.id}`}
-              className="tpt-print-cell"
-            >
-              {story.image && (
-                <div className="tpt-print-mini-thumb">
-                  <NewsImage
-                    src={story.image}
-                    maxWidth={preview ? 160 : 320}
-                    alt={preview ? "" : story.title}
-                    loading="lazy"
-                  />
+          {others.map((story) => {
+            const paras = storyParagraphs(story, 3, 420);
+            return (
+              <StoryContainer
+                key={story.id}
+                preview={preview}
+                href={`/news/${story.id}`}
+                className="tpt-print-inside-cell"
+              >
+                {story.image && (
+                  <div className="tpt-print-mini-thumb">
+                    <NewsImage
+                      src={story.image}
+                      maxWidth={preview ? 150 : 300}
+                      alt={preview ? "" : story.title}
+                      loading="lazy"
+                    />
+                  </div>
+                )}
+                <h3 className="tpt-print-sub-headline">{story.title}</h3>
+                <div className="tpt-print-byline">
+                  <span>{story.author}</span>
                 </div>
-              )}
-              {story.categoryLabel && (
-                <span className="tpt-print-kicker">{story.categoryLabel}</span>
-              )}
-              <h3 className="tpt-print-sub-headline">{story.title}</h3>
-              <p className="tpt-print-body-text">{storyExcerpt(story, 165)}</p>
-            </StoryContainer>
-          ))}
+                <div className="tpt-print-body-stack">
+                  {paras.length > 0 ? (
+                    paras.map((p, idx) => <p key={idx}>{p}</p>)
+                  ) : (
+                    <p>{storyExcerpt(story, 260)}</p>
+                  )}
+                </div>
+              </StoryContainer>
+            );
+          })}
         </div>
       )}
 
@@ -587,15 +663,21 @@ export default function PrintEdition() {
   const [viewAll, setViewAll] = useState(false);
   const [zoom, setZoom] = useState(100);
   const [readerMode, setReaderMode] = useState(false);
+  const [hydratedById, setHydratedById] = useState({});
   const viewerTopRef = useRef(null);
 
   const availableDays = useMemo(() => getEditionDays(articles, 30), [articles]);
 
+  const enrichedArticles = useMemo(() => {
+    if (Object.keys(hydratedById).length === 0) return articles;
+    return articles.map((item) => (hydratedById[item.id] ? { ...item, ...hydratedById[item.id] } : item));
+  }, [articles, hydratedById]);
+
   const editionStories = useMemo(() => {
     let list =
       selectedDay === "latest"
-        ? articles.slice(0, 33)
-        : articles.filter(
+        ? enrichedArticles.slice(0, 33)
+        : enrichedArticles.filter(
             (a) =>
               (a.publicationDate || publicationDate(a.publishedISO)) === selectedDay
           );
@@ -607,13 +689,44 @@ export default function PrintEdition() {
       list = list.slice(0, 9);
     }
     return list;
-  }, [articles, selectedDay, selectedCategory, selectedEdition]);
+  }, [enrichedArticles, selectedDay, selectedCategory, selectedEdition]);
 
   const pages = useMemo(() => buildEditionPages(editionStories), [editionStories]);
   const safePageNumber = Math.min(Math.max(1, activePage), Math.max(1, pages.length));
   const visiblePages = viewAll
     ? pages
     : pages.filter((p) => p.number === safePageNumber);
+
+  // Hydrate full multi-paragraph body text for stories on the active E-Paper page
+  // so broadsheet columns look like a real printed newspaper instead of short excerpts.
+  useEffect(() => {
+    const active = pages.find((p) => p.number === safePageNumber);
+    if (!active || !active.stories?.length) return;
+    const toFetch = active.stories
+      .slice(0, 6)
+      .filter((s) => s?.id && (!Array.isArray(s.content) || s.content.length === 0) && !hydratedById[s.id]);
+    if (toFetch.length === 0) return;
+
+    const controller = new AbortController();
+    Promise.allSettled(
+      toFetch.map((s) =>
+        getArticle(s.id, controller.signal).then((full) => ({ id: s.id, full }))
+      )
+    ).then((results) => {
+      if (controller.signal.aborted) return;
+      const updates = {};
+      for (const r of results) {
+        if (r.status === "fulfilled" && r.value?.full) {
+          updates[r.value.id] = r.value.full;
+        }
+      }
+      if (Object.keys(updates).length > 0) {
+        setHydratedById((prev) => ({ ...prev, ...updates }));
+      }
+    });
+
+    return () => controller.abort();
+  }, [pages, safePageNumber, hydratedById]);
 
   const editionLabel =
     selectedDay === "latest"
@@ -636,11 +749,11 @@ export default function PrintEdition() {
       />
       <Header />
       <main className="site-width tpt-epaper-workspace">
-        {/* Row 1: Compact Demo-Matched Control Bar */}
+        {/* Row 1: Clean Kalbela-Matched Control Bar */}
         <div className="tpt-epaper-bar tpt-print-hide" ref={viewerTopRef}>
           <div className="tpt-epaper-selects">
             <label className="tpt-epaper-pill-select" aria-label="সংস্করণ নির্বাচন">
-              <ClipboardList size={15} className="text-[#142C49] shrink-0" />
+              <ClipboardList size={15} className="text-[#111827] shrink-0" />
               <select
                 value={selectedEdition}
                 onChange={(e) => {
@@ -648,13 +761,13 @@ export default function PrintEdition() {
                   setActivePage(1);
                 }}
               >
-                <option value="full">মূল সংস্করণ (সব পাতা)</option>
-                <option value="first">১ম সংস্করণ (প্রথম পাতা)</option>
+                <option value="full">১ম সংস্করণ</option>
+                <option value="first">প্রথম পাতা</option>
               </select>
             </label>
 
             <label className="tpt-epaper-pill-select" aria-label="বিভাগ নির্বাচন">
-              <BookOpen size={15} className="text-[#142C49] shrink-0" />
+              <BookOpen size={15} className="text-[#111827] shrink-0" />
               <select
                 value={selectedCategory}
                 onChange={(e) => {
@@ -672,7 +785,7 @@ export default function PrintEdition() {
             </label>
 
             <label className="tpt-epaper-pill-select" aria-label="তারিখ নির্বাচন">
-              <Calendar size={15} className="text-[#142C49] shrink-0" />
+              <Calendar size={15} className="text-[#111827] shrink-0" />
               <select
                 value={selectedDay}
                 onChange={(e) => {
@@ -681,7 +794,9 @@ export default function PrintEdition() {
                 }}
               >
                 <option value="latest">
-                  সর্বশেষ ({toBnDigits(Math.min(articles.length, 33))})
+                  {availableDays[0]
+                    ? formatCompactBanglaDate(availableDays[0][0])
+                    : "আজকের সংখ্যা"}
                 </option>
                 {availableDays.map(([day, count]) => (
                   <option key={day} value={day}>
@@ -690,9 +805,7 @@ export default function PrintEdition() {
                 ))}
               </select>
             </label>
-          </div>
 
-          <div className="tpt-epaper-actions">
             <button
               type="button"
               onClick={() => setViewAll((v) => !v)}
@@ -700,9 +813,11 @@ export default function PrintEdition() {
               title={viewAll ? "এক পাতা দেখুন" : "সব পাতা একসাথে দেখুন"}
               aria-label={viewAll ? "এক পাতা দেখুন" : "সব পাতা একসাথে দেখুন"}
             >
-              <LayoutGrid size={17} />
+              <Layers size={17} />
             </button>
+          </div>
 
+          <div className="tpt-epaper-actions hidden md:flex">
             <div className="tpt-epaper-zoom" role="group" aria-label="জুম নিয়ন্ত্রণ">
               <button
                 type="button"
@@ -732,9 +847,7 @@ export default function PrintEdition() {
               title={readerMode ? "ব্রডশিট ভিউ" : "সহজ পাঠ মোড"}
             >
               <MonitorSmartphone size={15} />
-              <span className="hidden sm:inline">
-                {readerMode ? "ব্রডশিট" : "রিডার ভিউ"}
-              </span>
+              <span>{readerMode ? "ব্রডশিট" : "রিডার ভিউ"}</span>
             </button>
 
             <button
@@ -743,12 +856,12 @@ export default function PrintEdition() {
               className="tpt-epaper-btn is-primary"
             >
               <Printer size={15} />
-              <span className="hidden sm:inline">প্রিন্ট / PDF</span>
+              <span>প্রিন্ট / PDF</span>
             </button>
           </div>
         </div>
 
-        {/* Row 2: Compact Numbered Page Strip (< ১ ২ ৩ ... >) */}
+        {/* Row 2: Crisp Numbered Page Strip (< ১ ২ ৩ ৪ ... >) */}
         {pages.length > 0 && (
           <nav className="tpt-epaper-numstrip tpt-print-hide" aria-label="পৃষ্ঠা নম্বর">
             <button
@@ -786,15 +899,6 @@ export default function PrintEdition() {
             >
               <ChevronRight size={16} />
             </button>
-
-            <span className="tpt-epaper-page-meta">
-              <Newspaper size={14} className="text-[#C92332]" />
-              <span>
-                {viewAll
-                  ? `সব পাতা (${toBnDigits(pages.length)})`
-                  : `${pages[safePageNumber - 1]?.title || ""} • ${toBnDigits(safePageNumber)}/${toBnDigits(pages.length)}`}
-              </span>
-            </span>
           </nav>
         )}
 
@@ -808,7 +912,7 @@ export default function PrintEdition() {
           />
         )}
 
-        {/* Framed Broadsheet Stage with Sticky Always-Visible Red Flip Arrows */}
+        {/* Clean Framed Broadsheet Stage with Floating Red Flip Arrows */}
         {pages.length > 0 && (
           <div className="tpt-epaper-viewer">
             {!viewAll && pages.length > 1 && (
@@ -821,7 +925,7 @@ export default function PrintEdition() {
                     aria-label="আগের পাতা"
                     title="আগের পাতা"
                   >
-                    <ChevronLeft size={22} />
+                    <ChevronLeft size={20} />
                   </button>
                 )}
 
@@ -833,7 +937,7 @@ export default function PrintEdition() {
                     aria-label="পরের পাতা"
                     title="পরের পাতা"
                   >
-                    <ChevronRight size={22} />
+                    <ChevronRight size={20} />
                   </button>
                 )}
               </div>
@@ -868,7 +972,7 @@ export default function PrintEdition() {
           </div>
         )}
 
-        {/* Bottom "সকল পাতা" (All Pages Miniature Preview Strip) */}
+        {/* Bottom "সকল পাতা" Bright-Blue Banner + Miniature Newspaper Strip */}
         {pages.length > 0 && (
           <section
             id="epaper-all-pages"
@@ -877,7 +981,6 @@ export default function PrintEdition() {
           >
             <div className="tpt-epaper-allpages-banner">
               <span>সকল পাতা</span>
-              <small>যেকোনো পাতায় ক্লিক করে পড়ুন ({toBnDigits(pages.length)} পৃষ্ঠা)</small>
             </div>
 
             <div className="tpt-epaper-thumb-strip">
@@ -915,10 +1018,6 @@ export default function PrintEdition() {
                           />
                         )}
                       </div>
-                    </div>
-                    <div className="tpt-epaper-thumb-caption">
-                      <strong>{page.title}</strong>
-                      <span>{page.subtitle}</span>
                     </div>
                   </button>
                 );

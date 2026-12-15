@@ -33,13 +33,63 @@ export function formatFullBanglaDate(isoDay) {
 /**
  * Extracts a plain-text excerpt from an article for broadsheet columns.
  */
-export function storyExcerpt(story, maxChars = 200) {
-  const text =
-    story?.subtitle ||
-    (Array.isArray(story?.content) ? story.content.join(" ") : "") ||
-    "";
+export function storyExcerpt(story, maxChars = 260) {
+  const contentText = Array.isArray(story?.content) ? story.content.join(" ") : "";
+  const text = (contentText.length > (story?.excerpt || story?.subtitle || "").length
+    ? contentText
+    : story?.excerpt || story?.subtitle || contentText
+  ).trim();
   if (text.length <= maxChars) return text;
   return `${text.slice(0, maxChars).trim()}…`;
+}
+
+/**
+ * Returns clean newspaper body paragraphs from full content or excerpt so broadsheet columns stay dense.
+ */
+export function storyParagraphs(story, maxParagraphs = 5, maxChars = 1100) {
+  const fromContent = Array.isArray(story?.content)
+    ? story.content.map((p) => String(p || "").trim()).filter(Boolean)
+    : [];
+  const raw =
+    fromContent.length > 0
+      ? fromContent
+      : [story?.excerpt || story?.subtitle || ""].filter(Boolean);
+
+  if (raw.length === 0) return [];
+
+  // If we only have one long excerpt string, split into 2-3 newspaper-sized chunks on sentence boundaries.
+  let paragraphs = raw;
+  if (raw.length === 1 && raw[0].length > 180) {
+    const sentences = raw[0]
+      .split(/(?<=[।!?])\s+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (sentences.length >= 2) {
+      const grouped = [];
+      let buf = "";
+      for (const sentence of sentences) {
+        if (buf && (buf.length + sentence.length) > 170) {
+          grouped.push(buf);
+          buf = sentence;
+        } else {
+          buf = buf ? `${buf} ${sentence}` : sentence;
+        }
+      }
+      if (buf) grouped.push(buf);
+      paragraphs = grouped;
+    }
+  }
+
+  const out = [];
+  let total = 0;
+  for (const para of paragraphs) {
+    if (out.length >= maxParagraphs || total >= maxChars) break;
+    const remaining = maxChars - total;
+    const clipped = para.length > remaining ? `${para.slice(0, remaining).trim()}…` : para;
+    out.push(clipped);
+    total += clipped.length;
+  }
+  return out;
 }
 
 /**
