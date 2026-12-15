@@ -24,6 +24,18 @@ export async function newsRequest(
   const useProxy = isSameOriginBrowserProxy(apiBase, tenant);
   const url = useProxy ? `/api/news/${path}` : `${apiBase}/api/news/${path}`;
   const isPost = String(options.method || "GET").toUpperCase() === "POST";
+  if (useProxy && !isPost && typeof window !== "undefined" && window.__TPT_PRELOAD__?.[path]) {
+    const preloadPromise = window.__TPT_PRELOAD__[path];
+    delete window.__TPT_PRELOAD__[path];
+    try {
+      const preloaded = await preloadPromise;
+      if (preloaded !== null && preloaded !== undefined) {
+        return preloaded;
+      }
+    } catch {
+      // Fall through to standard fetch on preload failure.
+    }
+  }
   const headers = useProxy
     ? { ...options.headers }
     : { "X-Tenant-Slug": tenant, ...options.headers };

@@ -21,6 +21,17 @@
           document.documentElement.setAttribute("data-theme", "dark");
           document.documentElement.classList.add("dark");
         }
+        if (!location.pathname.startsWith("/admin")) {
+          var fetchJson = function (url) {
+            return fetch(url, { cache: "default" })
+              .then(function (r) { return r.ok ? r.json() : null; })
+              .catch(function () { return null; });
+          };
+          window.__TPT_PRELOAD__ = {
+            "articles/?homepage=1": fetchJson("/api/news/articles/?homepage=1"),
+            "categories/": fetchJson("/api/news/categories/"),
+          };
+        }
       } catch {}
     </script>
   </head>
