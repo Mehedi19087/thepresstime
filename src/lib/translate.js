@@ -61,9 +61,26 @@ function triggerComboLanguage(lang) {
   if (!isBrowser()) return false;
   const combo = document.querySelector(".goog-te-combo");
   if (!combo) return false;
-  combo.value = lang;
-  combo.dispatchEvent(new Event("change", { bubbles: true }));
+  if (combo.value !== lang) {
+    combo.value = lang;
+    combo.dispatchEvent(new Event("change", { bubbles: true }));
+  } else {
+    combo.dispatchEvent(new Event("change", { bubbles: true }));
+  }
   return true;
+}
+
+function waitAndTriggerCombo(lang, maxAttempts = 35, delayMs = 150) {
+  if (!isBrowser()) return;
+  let attempts = 0;
+  const tick = () => {
+    if (triggerComboLanguage(lang)) return;
+    attempts += 1;
+    if (attempts < maxAttempts) {
+      window.setTimeout(tick, delayMs);
+    }
+  };
+  tick();
 }
 
 export function loadGoogleTranslateScript() {
@@ -86,7 +103,7 @@ export function loadGoogleTranslateScript() {
       );
     }
     if (isEnglishActive()) {
-      window.setTimeout(() => triggerComboLanguage("en"), 120);
+      waitAndTriggerCombo("en");
     }
   };
 
@@ -95,7 +112,12 @@ export function loadGoogleTranslateScript() {
     return;
   }
 
-  if (document.getElementById(SCRIPT_ID)) return;
+  if (document.getElementById(SCRIPT_ID)) {
+    if (isEnglishActive()) {
+      waitAndTriggerCombo("en");
+    }
+    return;
+  }
   const script = document.createElement("script");
   script.id = SCRIPT_ID;
   script.src =
@@ -111,6 +133,7 @@ export function ensureGoogleTranslateIfNeeded() {
   if (active) {
     setGoogTransCookie("/bn/en");
     loadGoogleTranslateScript();
+    waitAndTriggerCombo("en");
   }
   return active;
 }
@@ -126,10 +149,11 @@ export function switchSiteLanguage(targetLang) {
 
   if (next === "en") {
     setGoogTransCookie("/bn/en");
+    window.dispatchEvent(new CustomEvent("tpt:lang-change", { detail: "en" }));
     if (!triggerComboLanguage("en")) {
       loadGoogleTranslateScript();
+      waitAndTriggerCombo("en");
     }
-    window.dispatchEvent(new CustomEvent("tpt:lang-change", { detail: "en" }));
     return;
   }
 
