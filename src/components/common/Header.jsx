@@ -22,6 +22,11 @@ import { useNews } from "@/components/news/NewsProvider";
 import { Brand } from "./NewsElements";
 import BreakingTicker from "./BreakingTicker";
 import { navigationItems } from "@/lib/navigation";
+import {
+  ensureGoogleTranslateIfNeeded,
+  isEnglishActive,
+  switchSiteLanguage,
+} from "@/lib/translate";
 
 const DEFAULT_VISIBLE_NAV_ITEMS = 9;
 
@@ -37,6 +42,7 @@ export default function Header({ english = false }) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [darkMode, setDarkMode] = useState(false);
+  const [englishMode, setEnglishMode] = useState(() => english || isEnglishActive());
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const closeRef = useRef(null);
@@ -129,6 +135,14 @@ export default function Header({ english = false }) {
     setDarkMode(isDark);
   }, []);
 
+  useEffect(() => {
+    const active = ensureGoogleTranslateIfNeeded();
+    setEnglishMode(english || active);
+    const onLangChange = () => setEnglishMode(isEnglishActive());
+    window.addEventListener("tpt:lang-change", onLangChange);
+    return () => window.removeEventListener("tpt:lang-change", onLangChange);
+  }, [english, pathname]);
+
   function toggleTheme() {
     const next = !darkMode;
     setDarkMode(next);
@@ -209,19 +223,21 @@ export default function Header({ english = false }) {
             </div>
 
             <div className="tpt-utility-right">
-              <div className="tpt-lang-switch" role="group" aria-label="ভাষা নির্বাচন">
-                <Link
-                  href="/"
-                  className={`tpt-lang-pill ${!english ? "is-active" : ""}`}
+              <div className="tpt-lang-switch notranslate" role="group" aria-label="ভাষা নির্বাচন">
+                <button
+                  type="button"
+                  onClick={() => switchSiteLanguage("bn")}
+                  className={`tpt-lang-pill ${!englishMode ? "is-active" : ""}`}
                 >
                   বাংলা
-                </Link>
-                <Link
-                  href="/en"
-                  className={`tpt-lang-pill ${english ? "is-active" : ""}`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => switchSiteLanguage("en")}
+                  className={`tpt-lang-pill ${englishMode ? "is-active" : ""}`}
                 >
                   English
-                </Link>
+                </button>
               </div>
               <Link
                 href="/newstoday"
@@ -251,8 +267,8 @@ export default function Header({ english = false }) {
               )}
             </div>
 
-            <div className="tpt-masthead-brand">
-              <Brand english={english} />
+            <div className="tpt-masthead-brand notranslate">
+              <Brand english={englishMode} />
               <span className="tpt-brand-subline">
                 দ্য প্রেস টাইম • সময়ের সংবাদ
               </span>

@@ -192,4 +192,13 @@ test('getHomepageArticles flattens ?homepage=1 sections, deduplicates slugs, and
   assert.deepEqual(list.map((a) => a.id), ['lead-story', 'national-story', 'opinion-story']);
 });
 
+test('translate helpers detect English mode from googtrans cookie or stored preference', async () => {
+  const { readGoogTransCookie, isEnglishActive } = await import('../src/lib/translate.js');
+  assert.equal(readGoogTransCookie('theme=dark; googtrans=%2Fbn%2Fen; foo=1'), '/bn/en');
+  assert.equal(isEnglishActive({ cookieString: 'googtrans=/bn/en', storedLang: 'bn' }), true);
+  assert.equal(isEnglishActive({ cookieString: 'googtrans=/bn/bn', storedLang: 'en' }), false);
+  assert.equal(isEnglishActive({ cookieString: '', storedLang: 'en' }), true);
+  assert.equal(isEnglishActive({ cookieString: '', storedLang: '' }), false);
+});
+
 

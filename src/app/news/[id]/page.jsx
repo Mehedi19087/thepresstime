@@ -1,7 +1,9 @@
+import { useEffect, useState } from "react";
 import Link from "@/components/common/Link";
 import { decodeSegment } from "@/lib/news-format";
 import { getArticleMetadata } from "@/lib/article-metadata";
 import { FEATURED_IMAGE_SIZE } from "@/lib/news-config";
+import { isEnglishActive, switchSiteLanguage } from "@/lib/translate";
 import { useLoaderData } from "react-router-dom";
 import PageMetadata from "@/components/common/PageMetadata";
 import { useNews } from "@/components/news/NewsProvider";
@@ -28,6 +30,14 @@ export async function loadArticle({ params, request }) {
 export default function Article() {
   const { id, article, error, notFound: missing } = useLoaderData();
   const { articles, categories } = useNews();
+  const [englishMode, setEnglishMode] = useState(() => isEnglishActive());
+
+  useEffect(() => {
+    const sync = () => setEnglishMode(isEnglishActive());
+    window.addEventListener("tpt:lang-change", sync);
+    return () => window.removeEventListener("tpt:lang-change", sync);
+  }, []);
+
   const metadata = article ? (
     <PageMetadata {...getArticleMetadata(article, id)} />
   ) : (
@@ -72,25 +82,35 @@ export default function Article() {
 
         <div className="journal-article-layout">
           <article className="journal-article-main">
-            <div className="tpt-print-header" aria-hidden="true">
+            <div className="tpt-print-header notranslate" aria-hidden="true">
               <strong>THE PRESS TIME — দ্য প্রেস টাইম</strong>
               <span>সময়ের সংবাদ • Independent News • thepresstime.com</span>
             </div>
 
             <header className="journal-article-heading">
-              <div className="flex flex-wrap items-center gap-3">
-                <Link
-                  className="journal-article-category"
-                  href={`/category/${article.category}`}
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <Link
+                    className="journal-article-category"
+                    href={`/category/${article.category}`}
+                  >
+                    {article.categoryLabel}
+                  </Link>
+                  {isLongform && (
+                    <span className="tpt-longform-badge">
+                      <ShieldAlert size={13} />
+                      <span>বিশেষ ও অনুসন্ধানী প্রতিবেদন</span>
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => switchSiteLanguage(englishMode ? "bn" : "en")}
+                  className="tpt-article-translate-btn tpt-print-hide notranslate"
                 >
-                  {article.categoryLabel}
-                </Link>
-                {isLongform && (
-                  <span className="tpt-longform-badge">
-                    <ShieldAlert size={13} />
-                    <span>বিশেষ ও অনুসন্ধানী প্রতিবেদন</span>
-                  </span>
-                )}
+                  <Globe size={14} />
+                  <span>{englishMode ? "বাংলায় পড়ুন" : "Read in English"}</span>
+                </button>
               </div>
 
               <h1>{article.title}</h1>

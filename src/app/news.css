@@ -883,3 +883,17 @@
 [data-theme="dark"] .tpt-skel-box,
 [data-theme="dark"] .tpt-skel-line{background:linear-gradient(90deg,#152238 25%,#1E304D 50%,#152238 75%);background-size:200% 100%}
 
+/* Google Translate Chrome Cleanup + Article Translate Toggle */
+.tpt-gtrans-hidden{position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-9999px;top:0}
+body{top:0 !important}
+iframe.goog-te-banner-frame,
+.goog-te-banner-frame.skiptranslate,
+.VIpgJd-ZVi9od-ORHb-OEVmcd,
+.VIpgJd-ZVi9od-aZ2wEe-wOHMyf,
+#goog-gt-tt{display:none !important}
+.goog-text-highlight{background:transparent !important;box-shadow:none !important}
+.tpt-article-translate-btn{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;border:1px solid #CBD5E1;background:#F8FAFC;color:#142C49;font-size:12.5px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.tpt-article-translate-btn:hover{background:#142C49;border-color:#142C49;color:#FFFFFF}
+[data-theme="dark"] .tpt-article-translate-btn{background:#0F1A2B;border-color:#293D5E;color:#E2E8F0}
+[data-theme="dark"] .tpt-article-translate-btn:hover{background:#C92332;border-color:#C92332;color:#FFFFFF}
+
