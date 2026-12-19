@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import PageMetadata from "@/components/common/PageMetadata";
-import Link from "@/components/common/Link";
 import Header from "@/components/common/Header";
 import Footer from "@/components/common/Footer";
 import NewsImage from "@/components/news/NewsImage";
 import NewsState from "@/components/news/NewsState";
+import EpaperStoryPanel from "@/components/news/EpaperStoryPanel";
 import { useNews } from "@/components/news/NewsProvider";
 import { getArticle } from "@/lib/news";
 import { publicationDate } from "@/lib/news-format";
@@ -32,14 +32,36 @@ import {
 
 const BROADSHEET_WIDTH = 840;
 
-function StoryContainer({ preview, href, className, children }) {
-  if (preview) {
+function StoryContainer({
+  preview,
+  story,
+  selected = false,
+  onSelect,
+  className = "",
+  children,
+}) {
+  if (preview || !story) {
     return <div className={className}>{children}</div>;
   }
+  const mergedClass = `${className} tpt-epaper-clickable ${selected ? "is-selected" : ""}`.trim();
+  const handleSelect = () => onSelect?.(story);
   return (
-    <Link href={href} className={className}>
+    <div
+      role="button"
+      tabIndex={0}
+      onClick={handleSelect}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          handleSelect();
+        }
+      }}
+      title="বিস্তারিত পড়তে ক্লিক করুন"
+      aria-pressed={selected}
+      className={mergedClass}
+    >
       {children}
-    </Link>
+    </div>
   );
 }
 
@@ -48,6 +70,8 @@ function FrontPageSheet({
   editionLabel,
   bengaliDateLabel,
   totalPages,
+  selectedStoryId,
+  onSelectStory,
   preview = false,
 }) {
   const stories = page.stories || [];
@@ -102,7 +126,9 @@ function FrontPageSheet({
             {earLeft && (
               <StoryContainer
                 preview={preview}
-                href={`/news/${earLeft.id}`}
+                story={earLeft}
+                selected={selectedStoryId === earLeft.id}
+                onSelect={onSelectStory}
                 className="tpt-epaper-ear-link"
               >
                 {earLeft.image && (
@@ -149,7 +175,9 @@ function FrontPageSheet({
             {earRight && (
               <StoryContainer
                 preview={preview}
-                href={`/news/${earRight.id}`}
+                story={earRight}
+                selected={selectedStoryId === earRight.id}
+                onSelect={onSelectStory}
                 className="tpt-epaper-ear-link"
               >
                 <div className="tpt-epaper-ear-copy">
@@ -176,7 +204,9 @@ function FrontPageSheet({
           <div className="tpt-print-lead-col">
             <StoryContainer
               preview={preview}
-              href={`/news/${lead.id}`}
+              story={lead}
+              selected={selectedStoryId === lead.id}
+              onSelect={onSelectStory}
               className="tpt-epaper-story-link"
             >
               <h2 className="tpt-print-lead-headline">{lead.title}</h2>
@@ -216,7 +246,9 @@ function FrontPageSheet({
           <div className="tpt-print-mid-col">
             <StoryContainer
               preview={preview}
-              href={`/news/${col4Story.id}`}
+              story={col4Story}
+              selected={selectedStoryId === col4Story.id}
+              onSelect={onSelectStory}
               className="tpt-epaper-story-link"
             >
               {col4Story.categoryLabel && (
@@ -242,7 +274,9 @@ function FrontPageSheet({
           <div className="tpt-print-right-hero">
             <StoryContainer
               preview={preview}
-              href={`/news/${rightHero.id}`}
+              story={rightHero}
+              selected={selectedStoryId === rightHero.id}
+              onSelect={onSelectStory}
               className="tpt-epaper-story-link"
             >
               {rightHero.image ? (
@@ -277,7 +311,9 @@ function FrontPageSheet({
             <div className="tpt-print-mid-feature">
               <StoryContainer
                 preview={preview}
-                href={`/news/${midLeft.id}`}
+                story={midLeft}
+                selected={selectedStoryId === midLeft.id}
+                onSelect={onSelectStory}
                 className="tpt-epaper-story-link"
               >
                 {midLeft.image && (
@@ -307,7 +343,9 @@ function FrontPageSheet({
             <div className="tpt-print-mid-narrow">
               <StoryContainer
                 preview={preview}
-                href={`/news/${midRightA.id}`}
+                story={midRightA}
+                selected={selectedStoryId === midRightA.id}
+                onSelect={onSelectStory}
                 className="tpt-epaper-story-link"
               >
                 <h3 className="tpt-print-sub-headline">{midRightA.title}</h3>
@@ -329,7 +367,9 @@ function FrontPageSheet({
             <div className="tpt-print-mid-right-pair">
               <StoryContainer
                 preview={preview}
-                href={`/news/${midRightB.id}`}
+                story={midRightB}
+                selected={selectedStoryId === midRightB.id}
+                onSelect={onSelectStory}
                 className="tpt-epaper-story-link"
               >
                 <h3 className="tpt-print-sub-headline is-bold">{midRightB.title}</h3>
@@ -365,7 +405,9 @@ function FrontPageSheet({
             <div className="tpt-print-bottom-left">
               <StoryContainer
                 preview={preview}
-                href={`/news/${bottomLeft.id}`}
+                story={bottomLeft}
+                selected={selectedStoryId === bottomLeft.id}
+                onSelect={onSelectStory}
                 className="tpt-epaper-story-link"
               >
                 <h3 className="tpt-print-sub-headline is-lg">{bottomLeft.title}</h3>
@@ -387,7 +429,9 @@ function FrontPageSheet({
             <div className="tpt-print-bottom-mid">
               <StoryContainer
                 preview={preview}
-                href={`/news/${bottomMid.id}`}
+                story={bottomMid}
+                selected={selectedStoryId === bottomMid.id}
+                onSelect={onSelectStory}
                 className="tpt-epaper-story-link"
               >
                 <h3 className="tpt-print-sub-headline">{bottomMid.title}</h3>
@@ -416,7 +460,9 @@ function FrontPageSheet({
             <div className="tpt-print-bottom-special">
               <StoryContainer
                 preview={preview}
-                href={`/news/${bottomRight.id}`}
+                story={bottomRight}
+                selected={selectedStoryId === bottomRight.id}
+                onSelect={onSelectStory}
                 className="tpt-epaper-story-link"
               >
                 <h3 className="tpt-print-special-headline">{bottomRight.title}</h3>
@@ -469,7 +515,14 @@ function FrontPageSheet({
   );
 }
 
-function InsidePageSheet({ page, editionLabel, totalPages, preview = false }) {
+function InsidePageSheet({
+  page,
+  editionLabel,
+  totalPages,
+  selectedStoryId,
+  onSelectStory,
+  preview = false,
+}) {
   const feature = page.stories[0];
   const others = page.stories.slice(1);
   const featureParagraphs = storyParagraphs(feature, 5, 850);
@@ -495,7 +548,9 @@ function InsidePageSheet({ page, editionLabel, totalPages, preview = false }) {
         <div className="tpt-epaper-inside-feature">
           <StoryContainer
             preview={preview}
-            href={`/news/${feature.id}`}
+            story={feature}
+            selected={selectedStoryId === feature.id}
+            onSelect={onSelectStory}
             className="tpt-epaper-story-link"
           >
             <h2 className="tpt-epaper-inside-headline">{feature.title}</h2>
@@ -535,7 +590,9 @@ function InsidePageSheet({ page, editionLabel, totalPages, preview = false }) {
               <StoryContainer
                 key={story.id}
                 preview={preview}
-                href={`/news/${story.id}`}
+                story={story}
+                selected={selectedStoryId === story.id}
+                onSelect={onSelectStory}
                 className="tpt-print-inside-cell"
               >
                 {story.image && (
@@ -664,6 +721,10 @@ export default function PrintEdition() {
   const [zoom, setZoom] = useState(100);
   const [readerMode, setReaderMode] = useState(false);
   const [hydratedById, setHydratedById] = useState({});
+  const [selectedStoryId, setSelectedStoryId] = useState(null);
+  const [loadingStoryId, setLoadingStoryId] = useState(null);
+  const [errorStoryId, setErrorStoryId] = useState(null);
+  const [modalOpen, setModalOpen] = useState(false);
   const viewerTopRef = useRef(null);
 
   const availableDays = useMemo(() => getEditionDays(articles, 30), [articles]);
@@ -693,31 +754,56 @@ export default function PrintEdition() {
 
   const pages = useMemo(() => buildEditionPages(editionStories), [editionStories]);
   const safePageNumber = Math.min(Math.max(1, activePage), Math.max(1, pages.length));
+  const currentPage = pages.find((p) => p.number === safePageNumber) || null;
+  const pageStories = useMemo(() => currentPage?.stories || [], [currentPage]);
   const visiblePages = viewAll
     ? pages
     : pages.filter((p) => p.number === safePageNumber);
 
-  // Hydrate full multi-paragraph body text for stories on the active E-Paper page
-  // so broadsheet columns look like a real printed newspaper instead of short excerpts.
+  const selectedStory = useMemo(() => {
+    if (selectedStoryId) {
+      const fromPage = pageStories.find((s) => s.id === selectedStoryId);
+      if (fromPage) return fromPage;
+      const fromEdition = editionStories.find((s) => s.id === selectedStoryId);
+      if (fromEdition) return fromEdition;
+    }
+    return pageStories[0] || null;
+  }, [selectedStoryId, pageStories, editionStories]);
+
+  // Keep selected story synced to the active page's lead story when switching pages or filters.
   useEffect(() => {
-    const active = pages.find((p) => p.number === safePageNumber);
-    if (!active || !active.stories?.length) return;
-    const toFetch = active.stories
-      .slice(0, 6)
-      .filter((s) => s?.id && (!Array.isArray(s.content) || s.content.length === 0) && !hydratedById[s.id]);
+    if (pageStories.length === 0) return;
+    if (!selectedStoryId || !pageStories.some((s) => s.id === selectedStoryId)) {
+      setSelectedStoryId(pageStories[0].id);
+    }
+  }, [pageStories, selectedStoryId]);
+
+  // Hydrate full multi-paragraph body text for all stories on the active E-Paper page
+  // so both broadsheet columns and the right-side reader show complete news text.
+  useEffect(() => {
+    if (!pageStories.length) return;
+    const toFetch = pageStories.filter(
+      (s) =>
+        s?.id &&
+        (!Array.isArray(s.content) || s.content.length === 0) &&
+        !hydratedById[s.id]
+    );
     if (toFetch.length === 0) return;
 
     const controller = new AbortController();
     Promise.allSettled(
       toFetch.map((s) =>
-        getArticle(s.id, controller.signal).then((full) => ({ id: s.id, full }))
+        getArticle(s.id, controller.signal).then((result) => ({
+          id: s.id,
+          article: result?.article || null,
+        }))
       )
     ).then((results) => {
       if (controller.signal.aborted) return;
       const updates = {};
       for (const r of results) {
-        if (r.status === "fulfilled" && r.value?.full) {
-          updates[r.value.id] = r.value.full;
+        if (r.status === "fulfilled" && r.value?.article) {
+          updates[r.value.id] = r.value.article;
         }
       }
       if (Object.keys(updates).length > 0) {
@@ -726,7 +812,70 @@ export default function PrintEdition() {
     });
 
     return () => controller.abort();
-  }, [pages, safePageNumber, hydratedById]);
+  }, [pageStories, hydratedById]);
+
+  // Ensure the currently selected story always fetches full uncut article content.
+  useEffect(() => {
+    const id = selectedStory?.id;
+    if (!id) return;
+    const hasFull =
+      Boolean(selectedStory.contentHtml) ||
+      (Array.isArray(selectedStory.content) && selectedStory.content.length > 0);
+    if (hasFull || hydratedById[id]) {
+      setLoadingStoryId((cur) => (cur === id ? null : cur));
+      return;
+    }
+
+    const controller = new AbortController();
+    setLoadingStoryId(id);
+    setErrorStoryId((cur) => (cur === id ? null : cur));
+    getArticle(id, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        if (result?.article) {
+          setHydratedById((prev) => ({ ...prev, [id]: result.article }));
+        } else {
+          setErrorStoryId(id);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setErrorStoryId(id);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingStoryId((cur) => (cur === id ? null : cur));
+        }
+      });
+
+    return () => controller.abort();
+  }, [selectedStory, hydratedById]);
+
+  // Close reader/expand modal on Escape and lock background scroll while open.
+  useEffect(() => {
+    if (!modalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") setModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [modalOpen]);
+
+  function handleSelectStory(story) {
+    if (!story?.id) return;
+    setSelectedStoryId(story.id);
+    // On mobile/tablet (< 1024px) or when viewing all pages as a grid, open the detail modal.
+    if (
+      viewAll ||
+      (typeof window !== "undefined" && window.innerWidth < 1024)
+    ) {
+      setModalOpen(true);
+    }
+  }
 
   const editionLabel =
     selectedDay === "latest"
@@ -912,62 +1061,113 @@ export default function PrintEdition() {
           />
         )}
 
-        {/* Clean Framed Broadsheet Stage with Floating Red Flip Arrows */}
+        {/* Desktop Split Workspace (Left Broadsheet ~42% + Right Full Article Reader ~58%) */}
         {pages.length > 0 && (
-          <div className="tpt-epaper-viewer">
-            {!viewAll && pages.length > 1 && (
-              <div className="tpt-epaper-sticky-arrows tpt-print-hide">
-                {safePageNumber > 1 && (
-                  <button
-                    type="button"
-                    className="tpt-epaper-edge-arrow is-left"
-                    onClick={() => selectPage(safePageNumber - 1, true)}
-                    aria-label="আগের পাতা"
-                    title="আগের পাতা"
-                  >
-                    <ChevronLeft size={20} />
-                  </button>
-                )}
-
-                {safePageNumber < pages.length && (
-                  <button
-                    type="button"
-                    className="tpt-epaper-edge-arrow is-right"
-                    onClick={() => selectPage(safePageNumber + 1, true)}
-                    aria-label="পরের পাতা"
-                    title="পরের পাতা"
-                  >
-                    <ChevronRight size={20} />
-                  </button>
-                )}
-              </div>
-            )}
-
-            <div className="tpt-epaper-stage">
-              {visiblePages.map((page) => (
-                <ScaledBroadsheet
-                  key={page.number}
-                  zoom={zoom}
-                  readerMode={readerMode}
-                >
-                  {page.kind === "front" ? (
-                    <FrontPageSheet
-                      page={page}
-                      editionLabel={editionLabel}
-                      bengaliDateLabel={
-                        selectedDay === "latest" ? bengaliDateLabel : ""
-                      }
-                      totalPages={pages.length}
-                    />
-                  ) : (
-                    <InsidePageSheet
-                      page={page}
-                      editionLabel={editionLabel}
-                      totalPages={pages.length}
-                    />
+          <div className={viewAll ? "tpt-epaper-grid-layout" : "tpt-epaper-split-layout"}>
+            <div className="tpt-epaper-viewer">
+              {!viewAll && pages.length > 1 && (
+                <div className="tpt-epaper-sticky-arrows tpt-print-hide">
+                  {safePageNumber > 1 && (
+                    <button
+                      type="button"
+                      className="tpt-epaper-edge-arrow is-left"
+                      onClick={() => selectPage(safePageNumber - 1, true)}
+                      aria-label="আগের পাতা"
+                      title="আগের পাতা"
+                    >
+                      <ChevronLeft size={20} />
+                    </button>
                   )}
-                </ScaledBroadsheet>
-              ))}
+
+                  {safePageNumber < pages.length && (
+                    <button
+                      type="button"
+                      className="tpt-epaper-edge-arrow is-right"
+                      onClick={() => selectPage(safePageNumber + 1, true)}
+                      aria-label="পরের পাতা"
+                      title="পরের পাতা"
+                    >
+                      <ChevronRight size={20} />
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div className="tpt-epaper-stage">
+                {visiblePages.map((page) => (
+                  <ScaledBroadsheet
+                    key={page.number}
+                    zoom={zoom}
+                    readerMode={readerMode}
+                  >
+                    {page.kind === "front" ? (
+                      <FrontPageSheet
+                        page={page}
+                        editionLabel={editionLabel}
+                        bengaliDateLabel={
+                          selectedDay === "latest" ? bengaliDateLabel : ""
+                        }
+                        totalPages={pages.length}
+                        selectedStoryId={selectedStory?.id}
+                        onSelectStory={handleSelectStory}
+                      />
+                    ) : (
+                      <InsidePageSheet
+                        page={page}
+                        editionLabel={editionLabel}
+                        totalPages={pages.length}
+                        selectedStoryId={selectedStory?.id}
+                        onSelectStory={handleSelectStory}
+                      />
+                    )}
+                  </ScaledBroadsheet>
+                ))}
+              </div>
+            </div>
+
+            {!viewAll && (
+              <aside
+                className="tpt-epaper-detail-aside hidden lg:block"
+                aria-label="নির্বাচিত সংবাদের বিস্তারিত"
+              >
+                <EpaperStoryPanel
+                  story={selectedStory}
+                  loading={loadingStoryId === selectedStory?.id}
+                  error={errorStoryId === selectedStory?.id}
+                  stories={pageStories}
+                  page={currentPage}
+                  editionLabel={editionLabel}
+                  onSelectStory={handleSelectStory}
+                  onExpand={() => setModalOpen(true)}
+                />
+              </aside>
+            )}
+          </div>
+        )}
+
+        {/* Fullscreen Expand Modal (Desktop) & "বিস্তারিত" Story Modal (Mobile/Tablet) */}
+        {modalOpen && selectedStory && (
+          <div
+            className="tpt-epaper-modal-backdrop"
+            role="dialog"
+            aria-modal="true"
+            aria-label={selectedStory.title}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setModalOpen(false);
+            }}
+          >
+            <div className="tpt-epaper-modal-dialog">
+              <EpaperStoryPanel
+                story={selectedStory}
+                loading={loadingStoryId === selectedStory?.id}
+                error={errorStoryId === selectedStory?.id}
+                stories={pageStories}
+                page={currentPage}
+                editionLabel={editionLabel}
+                onSelectStory={handleSelectStory}
+                onClose={() => setModalOpen(false)}
+                isModal
+              />
             </div>
           </div>
         )}
